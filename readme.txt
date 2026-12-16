@@ -43,10 +43,15 @@ Built once, deployable to any no-price B2B store.
   served for days. The page now fetches a fresh token from an uncached
   request when it loads, uses it for every action, and if a token is still
   rejected it fetches a new one and retries once. Works with any page cache
-  and needs no cache setting. Purge the page cache once after updating.
+  and needs no cache setting.
 * The drawer/count refresh no longer needs a token (it only reads the
   visitor's own list). Adding, changing, removing and submitting still check
   it, exactly as before.
+* After every version change (auto-update, one-click update or zip upload)
+  the plugin purges the page cache once, on the first page request: LiteSpeed
+  Cache, WP Rocket, W3 Total Cache, WP Super Cache, WP Fastest Cache and SG
+  Optimizer, whichever is installed. Pages cached by the old version stop
+  loading the old script. Host or CDN caches can hook raq_version_changed.
 
 = 1.3.1 =
 * Fix: the "Add to Quote" button on shop, category and other product-list

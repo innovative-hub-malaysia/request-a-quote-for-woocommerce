@@ -75,8 +75,8 @@ is up, before any client deploy. Tick each item.
 ## Deploy gates (before going live)
 
 - [ ] **Caching vs nonce/count** - handled in code since 1.0.3 (count/drawer) and
-      1.3.2 (nonce): see the 1.3.2 section below. Purge the page cache after
-      every plugin update.
+      1.3.2 (nonce, and a page-cache purge once per version change): see the
+      1.3.2 section below.
 - [ ] **nginx** - add a deny rule for `uploads/raq-quotes/` (the `.htaccess` is
       Apache-only).
 - [ ] Confirm no PHP errors in `debug.log` across the whole flow.
@@ -142,3 +142,7 @@ recipient only, never to a client's real inbox.
       console to junk), then Add to Quote: one 403 `raq_bad_nonce`, one
       `raq_refresh`, one retried add that succeeds - never two adds.
 - [ ] A 403 without `raq_bad_nonce` (e.g. a firewall block) is NOT retried.
+- [ ] After the update, the first uncached request purges the page cache once:
+      `wp option get raq_last_cache_purge` names the cache (e.g. `litespeed`),
+      and cached pages now load `raq-frontend.js?ver=<new version>`. If not, purge
+      by hand (wp-admin toolbar) and report it.

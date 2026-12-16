@@ -16,6 +16,10 @@
 //   D  nonce goes stale while the page is open: one 403 raq_bad_nonce, one refresh, one retried
 //      add that succeeds - two add requests, ONE line added
 //   E  click before hydrate answers: the add waits for the fresh nonce instead of racing it
+//   E2 the first refresh hangs: after ~5 s the add goes out with the printed nonce, gets 403, joins
+//      the pending refresh and retries once
+//   E3 uncached page, the refresh ANSWER is late: the add succeeds with the valid printed nonce
+//      after ~5 s, and the late refresh (older state) does not repaint over it
 //   F  legacy WooCommerce (guest nonce changes when the session cookie is issued), fresh cookies:
 //      add + submit still succeed
 //
@@ -114,7 +118,8 @@ async function waitFor(fn, ms = 10000, what = 'condition') {
 	throw new Error(`timed out waiting for ${what}`);
 }
 const calls = (action) => log.filter((c) => c.action === `raq_${action}`);
-const answered = (action, n = 1) => waitFor(() => calls(action).filter((c) => c.status).length >= n, 10000, `${n} answered raq_${action}`);
+// "Answered" = the response body has been read (or could not be), not just the status line.
+const answered = (action, n = 1, ms = 10000) => waitFor(() => calls(action).filter((c) => c.done).length >= n, ms, `${n} answered raq_${action}`);
 
 async function open(path) {
 	log = [];
@@ -151,7 +156,7 @@ try {
 			if (!data && params.request.hasPostData) {
 				try { data = (await send('Network.getRequestPostData', { requestId: params.requestId })).postData; } catch (e) { /* multipart may be unavailable */ }
 			}
-			const c = { id: params.requestId, ...parsePost(data), status: 0, body: null };
+			const c = { id: params.requestId, ...parsePost(data), status: 0, body: null, done: false, t: Date.now() };
 			byId.set(params.requestId, c);
 			log.push(c);
 		}
@@ -164,7 +169,12 @@ try {
 			const c = byId.get(params.requestId);
 			if (c) {
 				try { c.body = JSON.parse((await send('Network.getResponseBody', { requestId: params.requestId })).body); } catch (e) { c.body = null; }
+				c.done = true;
 			}
+		}
+		if (method === 'Network.loadingFailed') {
+			const c = byId.get(params.requestId);
+			if (c) c.done = true;
 		}
 		for (const l of listeners) l(method, params);
 	};
@@ -248,11 +258,81 @@ try {
 	await sleep(1500);
 	check('no add sent while the refresh is pending', pausedAdds, 0);
 	await send('Fetch.continueRequest', { requestId: held });
+	await answered('refresh');
 	await answered('add');
 	check('then add -> 200', calls('add')[0].status, 200);
 	const refreshNonce = calls('refresh')[0].body && calls('refresh')[0].body.data && calls('refresh')[0].body.data.nonce;
 	check('  sent with the nonce the refresh returned', calls('add')[0].nonce, refreshNonce);
+	const countAfterE = calls('add')[0].body && calls('add')[0].body.data && calls('add')[0].body.data.count;
 	listeners.splice(listeners.indexOf(onPause), 1);
+	await send('Fetch.disable');
+
+	console.log('== E2. First refresh hangs past the 5 s wait');
+	await send('Fetch.enable', { patterns: [{ urlPattern: '*admin-ajax.php*', requestStage: 'Request' }] });
+	let held2 = null;
+	const onPause2 = (method, params) => {
+		if (method !== 'Fetch.requestPaused') return;
+		const { action } = parsePost(params.request.postData || '');
+		if (action === 'raq_refresh' && !held2) { held2 = params.requestId; return; }
+		send('Fetch.continueRequest', { requestId: params.requestId }).catch(() => {});
+	};
+	listeners.push(onPause2);
+	log = [];
+	await send('Page.navigate', { url: BASE + PAGE_PATH });
+	await waitFor(() => held2, 15000, 'the held refresh');
+	await waitFor(() => evaluate('!!document.querySelector(".raq-add-to-quote") && !!window.raqData'), 10000, 'button');
+	const clickedAt = Date.now();
+	await evaluate('document.querySelector(".raq-add-to-quote").click()');
+	await answered('add', 1, 12000);
+	const firstAdd = calls('add')[0];
+	const waited = firstAdd.t - clickedAt;
+	check('add went out after the ~5 s wait, not before', waited >= 4500 && waited < 9000, true);
+	check('  with the printed (stale) nonce -> 403 raq_bad_nonce', `${firstAdd.nonce === STALE} ${firstAdd.status} ${firstAdd.body && firstAdd.body.data && firstAdd.body.data.code}`, 'true 403 raq_bad_nonce');
+	await sleep(500);
+	check('  no second refresh: the retry joins the pending one', calls('refresh').length, 1);
+	check('  no retry before that refresh answers', calls('add').length, 1);
+	await send('Fetch.continueRequest', { requestId: held2 });
+	await answered('add', 2);
+	const retry = calls('add')[1];
+	check('retry -> 200', retry.status, 200);
+	check('  sent with the nonce the refresh returned', retry.nonce, calls('refresh')[0].body && calls('refresh')[0].body.data && calls('refresh')[0].body.data.nonce);
+	check('  added exactly once', retry.body && retry.body.data && retry.body.data.count, countAfterE + 1);
+	await waitFor(() => evaluate(`document.querySelector(".raq-fab .raq-count").textContent.trim() === "${countAfterE + 1}"`), 5000, 'badge after the retry');
+	ok('badge shows the retried add\'s count');
+	listeners.splice(listeners.indexOf(onPause2), 1);
+	await send('Fetch.disable');
+
+	console.log('== E3. Uncached page, the refresh answer arrives after the add');
+	// The server answers the refresh first (old count); the browser holds that answer until the add
+	// has answered (new count). Without the guard in hydrate(), the late answer would repaint the
+	// badge back to the old count.
+	await send('Fetch.enable', { patterns: [{ urlPattern: '*admin-ajax.php*', requestStage: 'Response' }] });
+	let held3 = null;
+	const onPause3 = (method, params) => {
+		if (method !== 'Fetch.requestPaused') return;
+		const { action } = parsePost(params.request.postData || '');
+		if (action === 'raq_refresh' && !held3) { held3 = params.requestId; return; }
+		send('Fetch.continueRequest', { requestId: params.requestId }).catch(() => {});
+	};
+	listeners.push(onPause3);
+	log = [];
+	await send('Page.navigate', { url: `${BASE}${PAGE_PATH}?raq_e3=${Date.now()}` });
+	await waitFor(() => held3, 15000, 'the held refresh answer');
+	await waitFor(() => evaluate('!!document.querySelector(".raq-add-to-quote") && !!window.raqData'), 10000, 'button');
+	check('page is a fresh render (printed nonce is not the stale one)', await evaluate(`!document.documentElement.outerHTML.includes('"nonce":"${STALE}"')`), true);
+	await evaluate('document.querySelector(".raq-add-to-quote").click()');
+	await answered('add', 1, 12000);
+	const e3add = calls('add')[0];
+	check('add -> 200 with the printed nonce after the wait', e3add.status, 200);
+	const e3count = e3add.body && e3add.body.data && e3add.body.data.count;
+	check('  added exactly once', e3count, countAfterE + 2);
+	await send('Fetch.continueRequest', { requestId: held3 });
+	await answered('refresh');
+	const lateCount = calls('refresh')[0].body && calls('refresh')[0].body.data && calls('refresh')[0].body.data.count;
+	check('late refresh carried the older count (the guard has something to guard)', lateCount, countAfterE + 1);
+	await sleep(400);
+	check('badge keeps the add\'s count after the late refresh lands', await evaluate('document.querySelector(".raq-fab .raq-count").textContent.trim()'), String(e3count));
+	listeners.splice(listeners.indexOf(onPause3), 1);
 	await send('Fetch.disable');
 
 	console.log('== F. Legacy WooCommerce guest nonce, fresh cookies');
@@ -281,6 +361,10 @@ try {
 	try { ws && ws.close(); } catch (e) { /* closing */ }
 	brave.kill('SIGTERM');
 	await new Promise((r) => { brave.once('exit', r); setTimeout(r, 3000); });
+	// Brave's helper processes can still write into the profile just after the main process exits:
+	// remove it, wait, and remove again so no profile is left behind.
+	rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+	await sleep(1500);
 	rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
 }
 

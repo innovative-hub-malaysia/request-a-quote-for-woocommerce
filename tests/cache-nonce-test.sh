@@ -151,6 +151,22 @@ OWN_ORIGIN=$(printf %s "$BASE" | sed -E 's#^(https?://[^:/]+).*#\1#')
 ajax "$J3" refresh - -H "Origin: $OWN_ORIGIN" >/dev/null
 check "own Origin is echoed (positive control)" "$(grep -ci "^access-control-allow-origin: $OWN_ORIGIN" "$T/hdr")" "1"
 
+echo "== 6. Page-cache purge once per version change"
+wpe "update_option( 'raq_test_purge_stubs', 1 ); update_option( 'raq_test_purge_litespeed', 0 ); update_option( 'raq_test_purge_rocket', 0 ); delete_option( 'raq_last_cache_purge' ); update_option( 'raq_version', '1.3.1' );" >/dev/null
+VER=$(sed -n "s/^define( 'RAQ_VERSION', '\([^']*\)' );/\1/p" "$WP_DIR/wp-content/plugins/request-a-quote-for-woocommerce/request-a-quote-for-woocommerce.php")
+wp --path="$WP_DIR" option get blogname >/dev/null 2>&1   # a full WP-CLI boot: must NOT purge or record
+check "WP-CLI run leaves the stored version alone" "$(wp --path="$WP_DIR" option get raq_version 2>/dev/null)" "1.3.1"
+check "  and purges nothing" "$(wpe "echo (int) get_option( 'raq_test_purge_litespeed' ) + (int) get_option( 'raq_test_purge_rocket' );")" "0"
+ajax "$T/purge.jar" refresh - >/dev/null   # first web request after the 'update'
+check "first web request records the new version" "$(wp --path="$WP_DIR" option get raq_version 2>/dev/null)" "$VER"
+check "  LiteSpeed purge fired once" "$(wp --path="$WP_DIR" option get raq_test_purge_litespeed 2>/dev/null)" "1"
+check "  WP Rocket purge fired once" "$(wp --path="$WP_DIR" option get raq_test_purge_rocket 2>/dev/null)" "1"
+check "  logged" "$(wpe "\$l = get_option( 'raq_last_cache_purge' ); echo \$l['from'] . '>' . \$l['to'] . ' ' . implode( ',', \$l['purged'] );")" "1.3.1>$VER litespeed,wp-rocket"
+ajax "$T/purge.jar" refresh - >/dev/null
+curl -s -o /dev/null "$BASE/?raq_purge_check=$RUN"
+check "later requests purge nothing more" "$(wpe "echo (int) get_option( 'raq_test_purge_litespeed' ) . ',' . (int) get_option( 'raq_test_purge_rocket' );")" "1,1"
+wpe "delete_option( 'raq_test_purge_stubs' ); delete_option( 'raq_test_purge_litespeed' ); delete_option( 'raq_test_purge_rocket' );" >/dev/null
+
 echo
 echo "passed $PASS, failed $FAIL"
 [ "$FAIL" -eq 0 ]

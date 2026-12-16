@@ -104,6 +104,7 @@ No code changes are needed per client.
 | `raq_quote_created`          | action | after a quote is saved (`$quote_id`, `$customer`)|
 | `raq_quote_status_changed`   | action | on status change (`$quote_id`, `$from`, `$to`)   |
 | `raq_dial_codes`             | filter | the phone country-code list                      |
+| `raq_version_changed`        | action | once after a version change (`$from`, `$to`, `$purged`) - hook a host/CDN purge |
 
 ## Uninstall
 
@@ -132,7 +133,10 @@ Uploads are stored in `wp-content/uploads/raq-quotes/` with a deny `.htaccess`
   a 403 tagged `raq_bad_nonce` gets one refresh + one retry. The writes (add, update, remove, submit)
   keep their nonce check. The no-JS `admin-post.php` fallback still carries a printed
   `raq_form_nonce` and still fails on a stale cached page, but a no-JS visitor cannot fill the list
-  anyway (adding needs JS). Regression test: `tests/cache-nonce-test.sh` (see its header).
+  anyway (adding needs JS). Also from 1.3.2: `RAQ_Upgrade` purges the known page caches once per
+  version change, on the first web request (not under WP-CLI, where LiteSpeed's header purge would be
+  lost); the result is stored in the `raq_last_cache_purge` option. Regression tests:
+  `tests/cache-nonce-test.sh` and `tests/cache-nonce-browser.mjs` (see their headers).
 - **FIXED in 1.3.1: archive "Add to Quote" buttons did nothing (present 1.0.5 - 1.3.0).**
   `render_loop_quote_button()` printed `data-product-id` while `readContext()` read `data-product_id`,
   so list-page buttons resolved to product id 0 and `sendAdd()` returned silently. 1.3.1 prints

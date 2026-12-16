@@ -846,7 +846,7 @@ class RAQ_Settings_Page {
 					),
 					array(
 						__( 'Add to Quote or the form says "Your session expired"', 'request-a-quote-for-woocommerce' ),
-						__( 'Before version 1.3.2, a page cache kept the page\'s security token for as long as it kept the page, and the token expires after about a day. From 1.3.2 the page fetches a fresh token itself, with any caching plugin. Update the plugin, then clear the page cache once.', 'request-a-quote-for-woocommerce' ),
+						__( 'Before version 1.3.2, a page cache kept the page\'s security token for as long as it kept the page, and the token expires after about a day. From 1.3.2 the page fetches a fresh token itself, with any caching plugin, and after each update the plugin clears the page cache of the common caching plugins once. If it persists, clear the page cache by hand (caching plugin, host cache, CDN).', 'request-a-quote-for-woocommerce' ),
 					),
 					array(
 						__( 'Real visitors say the form will not submit', 'request-a-quote-for-woocommerce' ),

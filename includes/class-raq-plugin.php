@@ -51,6 +51,7 @@ final class RAQ_Plugin {
 
 		// Always-on modules.
 		RAQ_CPT::init();
+		RAQ_Upgrade::init(); // Purges the page cache once per new version.
 
 		if ( is_admin() ) {
 			RAQ_Settings_Page::init();
@@ -78,6 +79,7 @@ final class RAQ_Plugin {
 	protected function includes() {
 		require_once RAQ_PLUGIN_DIR . 'includes/class-raq-settings.php';
 		require_once RAQ_PLUGIN_DIR . 'includes/class-raq-cpt.php';
+		require_once RAQ_PLUGIN_DIR . 'includes/class-raq-upgrade.php';
 		require_once RAQ_PLUGIN_DIR . 'includes/class-raq-converter.php';
 		require_once RAQ_PLUGIN_DIR . 'includes/class-raq-quote-list.php';
 		require_once RAQ_PLUGIN_DIR . 'includes/class-raq-submission.php';

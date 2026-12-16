@@ -113,6 +113,25 @@ add_filter(
 	},
 	20
 );
+
+/*
+ * Page-cache purge stand-ins for the upgrade-purge check (tests/cache-nonce-test.sh section 6):
+ * `wp option update raq_test_purge_stubs 1` makes LiteSpeed's API action and WP Rocket's
+ * rocket_clean_domain() exist, each counting its calls in an option.
+ */
+if ( get_option( 'raq_test_purge_stubs' ) ) {
+	add_action(
+		'litespeed_purge_all',
+		static function () {
+			update_option( 'raq_test_purge_litespeed', (int) get_option( 'raq_test_purge_litespeed' ) + 1 );
+		}
+	);
+	if ( ! function_exists( 'rocket_clean_domain' ) ) {
+		function rocket_clean_domain() {
+			update_option( 'raq_test_purge_rocket', (int) get_option( 'raq_test_purge_rocket' ) + 1 );
+		}
+	}
+}
 PHP
 
 if ! wp core is-installed 2>/dev/null; then
@@ -148,3 +167,6 @@ echo "test:  tests/cache-nonce-test.sh $DIR $URL && node tests/cache-nonce-brows
 # Negative control (the tests must FAIL on 1.3.1): extract `git archive <old-tag>` somewhere, point
 # wp-content/plugins/$SLUG at it, then RESTART php -S - its workers cache the symlink's realpath
 # (realpath_cache_ttl, 120 s), so without a restart they keep serving the old target.
+# Restart = stop the parent AND its PHP_CLI_SERVER_WORKERS children (killing only the parent can
+# leave workers serving the old target), check the port is free, then start it again:
+#   pkill -f "php.*-S 127.0.0.1:$PORT"; sleep 1; lsof -nP -iTCP:$PORT -sTCP:LISTEN   # must print nothing

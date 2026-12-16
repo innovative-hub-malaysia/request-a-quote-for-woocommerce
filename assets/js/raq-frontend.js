@@ -42,6 +42,8 @@
 
 	var stateReady = null; // promise of the first raq_refresh (set by hydrate()).
 	var refreshing = null; // the in-flight raq_refresh, shared by concurrent callers.
+	var wrote      = false; // a write has answered; a late hydrate must not repaint over it.
+	var READY_WAIT = 5000; // ms a write waits for the first refresh before going ahead.
 
 	function adoptNonce( res ) {
 		if ( res && res.success && res.data && typeof res.data.nonce === 'string' && res.data.nonce ) {
@@ -68,8 +70,21 @@
 		return refreshing;
 	}
 
+	// Resolves when the first refresh has answered, or after READY_WAIT if it
+	// hangs: the write then goes out with the printed nonce, and if that is
+	// stale the 403 path joins the same in-flight refresh and retries.
 	function whenReady() {
-		return stateReady || $.Deferred().resolve().promise();
+		if ( ! stateReady || stateReady.state() !== 'pending' ) {
+			return $.Deferred().resolve().promise();
+		}
+		var dfd = $.Deferred();
+		stateReady.always( function () {
+			dfd.resolve();
+		} );
+		window.setTimeout( function () {
+			dfd.resolve();
+		}, READY_WAIT );
+		return dfd.promise();
 	}
 
 	// True only for our own stale-nonce answer. A 403 from a firewall or a
@@ -95,6 +110,9 @@
 		var dfd = $.Deferred();
 		function done( res ) {
 			adoptNonce( res );
+			if ( res && res.success ) {
+				wrote = true;
+			}
 			dfd.resolveWith( this, arguments );
 		}
 		function fail() {
@@ -815,7 +833,8 @@
 		stateReady = refreshState();
 		stateReady
 			.done( function ( res ) {
-				if ( ! res || ! res.success || ! res.data ) {
+				// A write that answered first painted newer state than this.
+				if ( ! res || ! res.success || ! res.data || wrote ) {
 					return;
 				}
 				setCount( res.data.count );
