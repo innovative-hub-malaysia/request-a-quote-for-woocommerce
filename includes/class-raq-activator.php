@@ -31,6 +31,11 @@ class RAQ_Activator {
 		RAQ_CPT::register_post_type();
 		flush_rewrite_rules();
 
-		update_option( 'raq_version', RAQ_VERSION );
+		// Record the version on a FRESH install only. On a returning install the
+		// stored (older) version is left for RAQ_Upgrade, so deactivate -> new
+		// version -> activate still purges the page cache once.
+		if ( false === get_option( 'raq_version', false ) ) {
+			add_option( 'raq_version', RAQ_VERSION );
+		}
 	}
 }

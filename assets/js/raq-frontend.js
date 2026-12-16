@@ -833,13 +833,17 @@
 		stateReady = refreshState();
 		stateReady
 			.done( function ( res ) {
-				// A write that answered first painted newer state than this.
-				if ( ! res || ! res.success || ! res.data || wrote ) {
+				if ( ! res || ! res.success || ! res.data ) {
 					return;
 				}
-				setCount( res.data.count );
-				if ( typeof res.data.drawer === 'string' ) {
-					paintDrawer( res.data.drawer );
+				// A write that answered first painted newer count + drawer than
+				// this. The Quote Page summary is painted only here, so it
+				// always hydrates.
+				if ( ! wrote ) {
+					setCount( res.data.count );
+					if ( typeof res.data.drawer === 'string' ) {
+						paintDrawer( res.data.drawer );
+					}
 				}
 				if ( typeof res.data.summary === 'string' ) {
 					$( '[data-raq-summary]' ).html(

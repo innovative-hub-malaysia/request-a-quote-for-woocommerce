@@ -20,6 +20,7 @@
 //      the pending refresh and retries once
 //   E3 uncached page, the refresh ANSWER is late: the add succeeds with the valid printed nonce
 //      after ~5 s, and the late refresh (older state) does not repaint over it
+//   G  the Quote Page summary still hydrates from raq_refresh
 //   F  legacy WooCommerce (guest nonce changes when the session cookie is issued), fresh cookies:
 //      add + submit still succeed
 //
@@ -334,6 +335,12 @@ try {
 	check('badge keeps the add\'s count after the late refresh lands', await evaluate('document.querySelector(".raq-fab .raq-count").textContent.trim()'), String(e3count));
 	listeners.splice(listeners.indexOf(onPause3), 1);
 	await send('Fetch.disable');
+
+	console.log('== G. Quote Page summary hydrates');
+	await open('/request-a-quote/');
+	await answered('refresh');
+	await waitFor(() => evaluate('(document.querySelector("[data-raq-summary]") || {}).textContent.includes("RAQ Test Product")'), 5000, 'summary rows');
+	ok('summary lists the product from the visitor\'s list');
 
 	console.log('== F. Legacy WooCommerce guest nonce, fresh cookies');
 	wpEval("update_option( 'raq_test_legacy_wc_nonce', 1 );");

@@ -134,8 +134,11 @@ Uploads are stored in `wp-content/uploads/raq-quotes/` with a deny `.htaccess`
   keep their nonce check. The no-JS `admin-post.php` fallback still carries a printed
   `raq_form_nonce` and still fails on a stale cached page, but a no-JS visitor cannot fill the list
   anyway (adding needs JS). Also from 1.3.2: `RAQ_Upgrade` purges the known page caches once per
-  version change, on the first web request (not under WP-CLI, where LiteSpeed's header purge would be
-  lost); the result is stored in the `raq_last_cache_purge` option. Regression tests:
+  upgrade, on the first web request (not under WP-CLI, where LiteSpeed's header purge would be
+  lost); the result is stored in the `raq_last_cache_purge` option. Guards against a purge on every
+  request: it acts only when RAQ_VERSION is higher than the stored version (old and new code serving
+  side by side cannot flip it), skips when the log already says this version, and never purges twice
+  within 10 minutes. The activator records the version only on a fresh install. Regression tests:
   `tests/cache-nonce-test.sh` and `tests/cache-nonce-browser.mjs` (see their headers).
 - **FIXED in 1.3.1: archive "Add to Quote" buttons did nothing (present 1.0.5 - 1.3.0).**
   `render_loop_quote_button()` printed `data-product-id` while `readContext()` read `data-product_id`,

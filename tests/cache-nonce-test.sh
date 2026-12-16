@@ -152,20 +152,79 @@ ajax "$J3" refresh - -H "Origin: $OWN_ORIGIN" >/dev/null
 check "own Origin is echoed (positive control)" "$(grep -ci "^access-control-allow-origin: $OWN_ORIGIN" "$T/hdr")" "1"
 
 echo "== 6. Page-cache purge once per version change"
-wpe "update_option( 'raq_test_purge_stubs', 1 ); update_option( 'raq_test_purge_litespeed', 0 ); update_option( 'raq_test_purge_rocket', 0 ); delete_option( 'raq_last_cache_purge' ); update_option( 'raq_version', '1.3.1' );" >/dev/null
 VER=$(sed -n "s/^define( 'RAQ_VERSION', '\([^']*\)' );/\1/p" "$WP_DIR/wp-content/plugins/request-a-quote-for-woocommerce/request-a-quote-for-woocommerce.php")
+PJ="$T/purge.jar"
+db_ver() { wpe 'global $wpdb; echo $wpdb->get_var( "SELECT option_value FROM {$wpdb->options} WHERE option_name = '"'"'raq_version'"'"'" );'; }
+purges() { wpe "echo (int) get_option( 'raq_test_purge_litespeed' ) . ',' . (int) get_option( 'raq_test_purge_rocket' );"; }
+# reset_state <stored-version|-> <log-to|-> <log-age-seconds>: "-" deletes the option.
+reset_state() {
+  wpe "update_option( 'raq_test_purge_stubs', 1 ); update_option( 'raq_test_purge_litespeed', 0 ); update_option( 'raq_test_purge_rocket', 0 );
+    if ( '-' === '$1' ) { delete_option( 'raq_version' ); } else { update_option( 'raq_version', '$1' ); }
+    if ( '-' === '$2' ) { delete_option( 'raq_last_cache_purge' ); } else { update_option( 'raq_last_cache_purge', array( 'from' => '', 'to' => '$2', 'time' => time() - $3, 'purged' => array() ), false ); }" >/dev/null
+}
+web() { ajax "$PJ" refresh - >/dev/null; }   # one uncached web request
+
+echo "  -- 6a. upgrade 1.3.1 -> $VER"
+reset_state 1.3.1 - 0
 wp --path="$WP_DIR" option get blogname >/dev/null 2>&1   # a full WP-CLI boot: must NOT purge or record
-check "WP-CLI run leaves the stored version alone" "$(wp --path="$WP_DIR" option get raq_version 2>/dev/null)" "1.3.1"
-check "  and purges nothing" "$(wpe "echo (int) get_option( 'raq_test_purge_litespeed' ) + (int) get_option( 'raq_test_purge_rocket' );")" "0"
-ajax "$T/purge.jar" refresh - >/dev/null   # first web request after the 'update'
-check "first web request records the new version" "$(wp --path="$WP_DIR" option get raq_version 2>/dev/null)" "$VER"
-check "  LiteSpeed purge fired once" "$(wp --path="$WP_DIR" option get raq_test_purge_litespeed 2>/dev/null)" "1"
-check "  WP Rocket purge fired once" "$(wp --path="$WP_DIR" option get raq_test_purge_rocket 2>/dev/null)" "1"
+check "WP-CLI run leaves the stored version alone" "$(db_ver)" "1.3.1"
+check "  and purges nothing" "$(purges)" "0,0"
+web
+check "first web request records the new version" "$(db_ver)" "$VER"
+check "  LiteSpeed + WP Rocket purge fired once each" "$(purges)" "1,1"
 check "  logged" "$(wpe "\$l = get_option( 'raq_last_cache_purge' ); echo \$l['from'] . '>' . \$l['to'] . ' ' . implode( ',', \$l['purged'] );")" "1.3.1>$VER litespeed,wp-rocket"
-ajax "$T/purge.jar" refresh - >/dev/null
+web
 curl -s -o /dev/null "$BASE/?raq_purge_check=$RUN"
-check "later requests purge nothing more" "$(wpe "echo (int) get_option( 'raq_test_purge_litespeed' ) . ',' . (int) get_option( 'raq_test_purge_rocket' );")" "1,1"
-wpe "delete_option( 'raq_test_purge_stubs' ); delete_option( 'raq_test_purge_litespeed' ); delete_option( 'raq_test_purge_rocket' );" >/dev/null
+check "later requests purge nothing more" "$(purges)" "1,1"
+
+echo "  -- 6b. mixed versions: a HIGHER version is stored (newer code on another node)"
+reset_state 9.9.9 - 0
+web
+web
+check "no purge" "$(purges)" "0,0"
+check "  the higher version is not overwritten" "$(db_ver)" "9.9.9"
+
+echo "  -- 6c. throttle: a purge 60 s ago blocks the next one, 700 s ago does not"
+reset_state 1.3.1 1.3.0 60
+web
+check "within 10 min of the last purge: no purge" "$(purges)" "0,0"
+check "  version not recorded yet (retried later)" "$(db_ver)" "1.3.1"
+reset_state 1.3.1 1.3.0 700
+web
+check "after the window: purges once" "$(purges)" "1,1"
+check "  version recorded" "$(db_ver)" "$VER"
+
+echo "  -- 6d. stale object cache: get_option keeps returning 1.3.1 after the upgrade"
+reset_state 1.3.1 1.3.0 3600
+wpe "update_option( 'raq_test_stale_version', '1.3.1' );" >/dev/null
+web
+check "first request purges once" "$(purges)" "1,1"
+check "  the DB holds the new version" "$(db_ver)" "$VER"
+check "  but reads still see the stale one (the trap is set)" "$(wpe "echo get_option( 'raq_version' );")" "1.3.1"
+wpe "\$l = get_option( 'raq_last_cache_purge' ); \$l['time'] = time() - 3600; update_option( 'raq_last_cache_purge', \$l, false );" >/dev/null   # take the throttle out of it
+web
+web
+check "next requests purge nothing more (the log says done)" "$(purges)" "1,1"
+wpe "delete_option( 'raq_test_stale_version' );" >/dev/null
+
+echo "  -- 6e. deactivate, new version, activate"
+reset_state 1.3.1 1.3.0 3600
+wp --path="$WP_DIR" plugin deactivate request-a-quote-for-woocommerce --quiet 2>/dev/null
+wp --path="$WP_DIR" plugin activate request-a-quote-for-woocommerce --quiet 2>/dev/null
+check "activation keeps the older stored version" "$(db_ver)" "1.3.1"
+web
+check "next web request purges once" "$(purges)" "1,1"
+check "  version recorded" "$(db_ver)" "$VER"
+
+echo "  -- 6f. fresh install: the activator records the version, no purge"
+reset_state - - 0
+wp --path="$WP_DIR" plugin deactivate request-a-quote-for-woocommerce --quiet 2>/dev/null
+wp --path="$WP_DIR" plugin activate request-a-quote-for-woocommerce --quiet 2>/dev/null
+check "activator wrote the version" "$(db_ver)" "$VER"
+web
+check "  no purge" "$(purges)" "0,0"
+
+wpe "delete_option( 'raq_test_purge_stubs' ); delete_option( 'raq_test_purge_litespeed' ); delete_option( 'raq_test_purge_rocket' ); delete_option( 'raq_test_stale_version' ); update_option( 'raq_version', '$VER' );" >/dev/null
 
 echo
 echo "passed $PASS, failed $FAIL"

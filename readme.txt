@@ -47,8 +47,9 @@ Built once, deployable to any no-price B2B store.
 * The drawer/count refresh no longer needs a token (it only reads the
   visitor's own list). Adding, changing, removing and submitting still check
   it, exactly as before.
-* After every version change (auto-update, one-click update or zip upload)
-  the plugin purges the page cache once, on the first page request: LiteSpeed
+* After every upgrade (auto-update, one-click update, zip upload, or
+  deactivate / upload / activate) the plugin purges the page cache once, on
+  the first page request - never on a downgrade, at most every 10 minutes: LiteSpeed
   Cache, WP Rocket, W3 Total Cache, WP Super Cache, WP Fastest Cache and SG
   Optimizer, whichever is installed. Pages cached by the old version stop
   loading the old script. Host or CDN caches can hook raq_version_changed.

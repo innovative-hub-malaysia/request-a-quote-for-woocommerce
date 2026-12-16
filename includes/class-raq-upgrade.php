@@ -8,12 +8,22 @@
  * max-age on the site where 1.3.2's bug was found). Auto-updates arrive from
  * GitHub with nobody there to press "Purge All", so the plugin does it itself.
  *
- * WHEN. On the first web request after the code changes version - whether the
- * auto-updater, a one-click update or a zip upload put it there. The stored
- * `raq_version` option (written by the activator since 1.0) is compared with
- * RAQ_VERSION; it is autoloaded, so the check costs one string compare per
- * request. The option is written BEFORE purging, so the purge runs once per
- * version change and never on every request, even if a cache plugin throws.
+ * WHEN. On the first web request after the code moves UP a version - whether
+ * the auto-updater, a one-click update, a zip upload or a deactivate / upload /
+ * activate put it there. The stored `raq_version` option is compared with
+ * RAQ_VERSION; it is autoloaded, so on a normal request the check costs one
+ * version_compare(). The option is written BEFORE purging, so a purge that
+ * throws cannot make it repeat.
+ *
+ * GUARDS against purging on every request:
+ * - Only a real upgrade acts (RAQ_VERSION > stored, or no stored version on an
+ *   install that predates the option). A LOWER running version - old code still
+ *   serving during a rollout (two web nodes, stale OPcache) - neither purges nor
+ *   writes its version back, so old and new code cannot flip the option.
+ * - Already done for this version (the non-autoloaded log says so): covers a
+ *   persistent object cache still serving the old `raq_version` from alloptions,
+ *   which update_option() cannot repair.
+ * - Throttle: never more than one purge per THROTTLE seconds.
  *
  * NOT under WP-CLI: LiteSpeed's purge rides the HTTP response header, which a
  * CLI run does not have, so the purge would be silently lost. The first real
@@ -31,6 +41,7 @@ class RAQ_Upgrade {
 
 	const OPTION     = 'raq_version';
 	const LOG_OPTION = 'raq_last_cache_purge';
+	const THROTTLE   = 600; // Seconds between two purges, at most.
 
 	/**
 	 * Hook registration. Late on `init`, so every cache plugin has loaded its API.
@@ -46,9 +57,20 @@ class RAQ_Upgrade {
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			return;
 		}
-		$stored = (string) get_option( self::OPTION, '' );
-		if ( RAQ_VERSION === $stored ) {
-			return;
+		$stored = get_option( self::OPTION, false );
+		$stored = ( false === $stored ) ? '' : (string) $stored;
+		if ( '' !== $stored && ! version_compare( RAQ_VERSION, $stored, '>' ) ) {
+			return; // Same or lower version: nothing to do, and never write a lower version.
+		}
+
+		$log = get_option( self::LOG_OPTION, array() );
+		if ( is_array( $log ) ) {
+			if ( isset( $log['to'] ) && RAQ_VERSION === (string) $log['to'] ) {
+				return; // Done already; the stored version is a stale cached read.
+			}
+			if ( isset( $log['time'] ) && ( time() - (int) $log['time'] ) < self::THROTTLE ) {
+				return; // Purged moments ago; try again after the throttle window.
+			}
 		}
 
 		update_option( self::OPTION, RAQ_VERSION );

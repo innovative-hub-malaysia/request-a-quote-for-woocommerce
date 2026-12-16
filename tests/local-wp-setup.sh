@@ -132,6 +132,20 @@ if ( get_option( 'raq_test_purge_stubs' ) ) {
 		}
 	}
 }
+
+/*
+ * Stale persistent object cache stand-in: `wp option update raq_test_stale_version 1.3.1` makes
+ * get_option( 'raq_version' ) return that value whatever the database holds, the way a stale cached
+ * alloptions would (update_option() then finds nothing to change in the DB and returns false).
+ */
+if ( get_option( 'raq_test_stale_version' ) ) {
+	add_filter(
+		'pre_option_raq_version',
+		static function () {
+			return get_option( 'raq_test_stale_version' );
+		}
+	);
+}
 PHP
 
 if ! wp core is-installed 2>/dev/null; then
@@ -154,6 +168,10 @@ wp option update raq_settings '{"master_switch":true,"submit_mode":"drawer","aft
 # One simple product + a customer account for the logged-in checks.
 if [ -z "$(wp post list --post_type=product --name=raq-test-product --field=ID --format=ids)" ]; then
   wp eval '$p = new WC_Product_Simple(); $p->set_name("RAQ Test Product"); $p->set_slug("raq-test-product"); $p->set_regular_price("10"); $p->set_status("publish"); echo $p->save();' >/dev/null
+fi
+if [ -z "$(wp post list --post_type=page --name=request-a-quote --field=ID --format=ids)" ]; then
+  wp post create --post_type=page --post_status=publish --post_title="Request a Quote" --post_name=request-a-quote \
+    --post_content='[raq_quote_form]' --quiet
 fi
 if ! wp user get raqcustomer >/dev/null 2>&1; then
   wp user create raqcustomer raqcustomer@example.test --role=customer --user_pass=raq-local-test-only --quiet
