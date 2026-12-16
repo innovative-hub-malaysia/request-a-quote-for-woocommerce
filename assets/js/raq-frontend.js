@@ -20,12 +20,110 @@
 	 * Helpers
 	 * ---------------------------------------------------------------- */
 
+	/* ---------------------------------------------------------------- *
+	 * Nonce handling - cache-proof (1.3.2)
+	 *
+	 * cfg.nonce is printed into the page, so a full-page cache (WP Rocket,
+	 * LiteSpeed Cache, ...) freezes it for as long as it keeps the page, and
+	 * a WordPress nonce dies after 12-24 hours. Every call from a page older
+	 * than that used to fail with 403 "Your session expired".
+	 *
+	 * So the page never trusts the printed nonce on its own:
+	 * - raq_refresh needs no nonce and returns a fresh one. hydrate() calls it
+	 *   on load, and every write waits for that first answer (stateReady).
+	 * - Every successful response carries a fresh nonce; we adopt it.
+	 * - A 403 tagged raq_bad_nonce triggers one refresh and ONE retry. The
+	 *   server checks the nonce before anything else, so the failed attempt
+	 *   wrote nothing and the retry cannot double-submit.
+	 *
+	 * Nothing here needs a new raqData key: pages cached before 1.3.2 carry
+	 * the old raqData and get this script once the plugin updates.
+	 * ---------------------------------------------------------------- */
+
+	var stateReady = null; // promise of the first raq_refresh (set by hydrate()).
+	var refreshing = null; // the in-flight raq_refresh, shared by concurrent callers.
+
+	function adoptNonce( res ) {
+		if ( res && res.success && res.data && typeof res.data.nonce === 'string' && res.data.nonce ) {
+			cfg.nonce = res.data.nonce;
+		}
+	}
+
+	// raq_refresh: the visitor's current state + a fresh nonce. The printed
+	// nonce rides along only so a rollback to an older server still works.
+	function refreshState() {
+		if ( ! refreshing ) {
+			refreshing = $.ajax( {
+				url: cfg.ajaxUrl,
+				method: 'POST',
+				dataType: 'json',
+				timeout: 15000,
+				data: { action: 'raq_refresh', nonce: cfg.nonce },
+			} )
+				.done( adoptNonce )
+				.always( function () {
+					refreshing = null;
+				} );
+		}
+		return refreshing;
+	}
+
+	function whenReady() {
+		return stateReady || $.Deferred().resolve().promise();
+	}
+
+	// True only for our own stale-nonce answer. A 403 from a firewall or a
+	// security plugin carries no such code and is not retried.
+	function isStaleNonce( xhr ) {
+		if ( ! xhr || xhr.status !== 403 ) {
+			return false;
+		}
+		var body = xhr.responseJSON;
+		if ( ! body && xhr.responseText ) {
+			try {
+				body = JSON.parse( xhr.responseText );
+			} catch ( e ) {
+				body = null;
+			}
+		}
+		return !! ( body && body.data && body.data.code === 'raq_bad_nonce' );
+	}
+
+	// Send a nonce-guarded request. `build` returns the $.ajax options and is
+	// called again for the retry, so it must read cfg.nonce at call time.
+	function send( build ) {
+		var dfd = $.Deferred();
+		function done( res ) {
+			adoptNonce( res );
+			dfd.resolveWith( this, arguments );
+		}
+		function fail() {
+			dfd.rejectWith( this, arguments );
+		}
+		whenReady().always( function () {
+			$.ajax( build() )
+				.done( done )
+				.fail( function ( xhr ) {
+					if ( ! isStaleNonce( xhr ) ) {
+						fail.apply( this, arguments );
+						return;
+					}
+					refreshState().always( function () {
+						$.ajax( build() ).done( done ).fail( fail );
+					} );
+				} );
+		} );
+		return dfd.promise();
+	}
+
 	function post( action, data ) {
-		return $.ajax( {
-			url: cfg.ajaxUrl,
-			method: 'POST',
-			dataType: 'json',
-			data: $.extend( { action: 'raq_' + action, nonce: cfg.nonce }, data ),
+		return send( function () {
+			return {
+				url: cfg.ajaxUrl,
+				method: 'POST',
+				dataType: 'json',
+				data: $.extend( { action: 'raq_' + action, nonce: cfg.nonce }, data ),
+			};
 		} );
 	}
 
@@ -425,15 +523,19 @@
 
 			var fd = new FormData( $form.get( 0 ) );
 			fd.set( 'action', 'raq_submit' );
-			fd.set( 'nonce', cfg.nonce );
 
-			$.ajax( {
-				url: cfg.ajaxUrl,
-				method: 'POST',
-				data: fd,
-				processData: false,
-				contentType: false,
-				dataType: 'json',
+			// Through send(): waits for the fresh nonce from hydrate(), and on
+			// a stale-nonce 403 refreshes it and retries once.
+			send( function () {
+				fd.set( 'nonce', cfg.nonce );
+				return {
+					url: cfg.ajaxUrl,
+					method: 'POST',
+					data: fd,
+					processData: false,
+					contentType: false,
+					dataType: 'json',
+				};
 			} )
 				.done( function ( res ) {
 					if ( res && res.success ) {
@@ -700,7 +802,8 @@
 	 * server-side leaked one visitor's quote list to the next on a page-cached
 	 * site. So the count and the drawer lines are fetched here, once, on load.
 	 *
-	 * The raq_refresh endpoint has always existed; nothing called it.
+	 * The raq_refresh endpoint has always existed; nothing called it. Since
+	 * 1.3.2 it needs no nonce and hands back a fresh one (see send()).
 	 * ---------------------------------------------------------------- */
 
 	function hydrate() {
@@ -708,7 +811,9 @@
 		if ( ! $( '.raq-count, .raq-drawer__body, [data-raq-summary]' ).length ) {
 			return;
 		}
-		post( 'refresh', {} )
+		// Also the page's fresh nonce: writes wait on this (see send()).
+		stateReady = refreshState();
+		stateReady
 			.done( function ( res ) {
 				if ( ! res || ! res.success || ! res.data ) {
 					return;

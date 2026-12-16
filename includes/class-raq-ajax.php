@@ -2,9 +2,12 @@
 /**
  * AJAX endpoints for the quote list.
  *
- * All endpoints are nonce-guarded (`raq_nonce`), sanitise their input, and
- * respond with a JSON payload carrying the current count + freshly rendered
- * drawer body so the UI can update in one round-trip.
+ * Every endpoint that changes something (add, update, remove, submit) is
+ * nonce-guarded (`raq_nonce`). raq_refresh is a read of the visitor's own list
+ * and needs no nonce: it is how a page served from a full-page cache gets a
+ * fresh one (see refresh()). All endpoints sanitise their input and respond
+ * with a JSON payload carrying the current count + freshly rendered drawer
+ * body + a fresh nonce, so the UI can update in one round-trip.
  *
  * @package RequestAQuoteForWooCommerce
  */
@@ -29,10 +32,22 @@ class RAQ_Ajax {
 
 	/**
 	 * Verify the nonce or die with a JSON error.
+	 *
+	 * The `code` tells raq-frontend.js that this 403 is a stale nonce (and not
+	 * a firewall or security plugin), so it may fetch a fresh one through
+	 * raq_refresh and retry once. Nothing has been read or written when this
+	 * fails: it runs first in every write handler, before the rate limits,
+	 * reCAPTCHA or the quote insert, so a retry can never double-count.
 	 */
 	protected static function verify() {
 		if ( ! check_ajax_referer( 'raq_nonce', 'nonce', false ) ) {
-			wp_send_json_error( array( 'message' => __( 'Your session expired. Please refresh the page.', 'request-a-quote-for-woocommerce' ) ), 403 );
+			wp_send_json_error(
+				array(
+					'message' => __( 'Your session expired. Please refresh the page.', 'request-a-quote-for-woocommerce' ),
+					'code'    => 'raq_bad_nonce',
+				),
+				403
+			);
 		}
 	}
 
@@ -50,6 +65,9 @@ class RAQ_Ajax {
 				// The Quote Page summary ships empty for cache safety and is
 				// hydrated from here. See RAQ_Form::summary_html().
 				'summary' => class_exists( 'RAQ_Form' ) ? RAQ_Form::summary_items_html() : '',
+				// Minted in this request's own cookie context, never cached
+				// (admin-ajax POST). The JS adopts it for the next call.
+				'nonce'   => wp_create_nonce( 'raq_nonce' ),
 			),
 			$extra
 		);
@@ -132,10 +150,31 @@ class RAQ_Ajax {
 	}
 
 	/**
-	 * Return the current state (used to sync the badge/drawer on load).
+	 * Return the current state (used to sync the badge/drawer on load) plus a
+	 * fresh nonce.
+	 *
+	 * NO NONCE CHECK, on purpose. A full-page cache (WP Rocket, LiteSpeed
+	 * Cache, Cloudflare APO, any of them) stores the page HTML with the
+	 * `raqData.nonce` of the moment it was cached and serves it for days,
+	 * while a WordPress nonce lives 12-24 hours. Every call from such a page
+	 * then failed with 403 - add, refresh and submit alike - until the cache
+	 * was rebuilt (a live LiteSpeed Cache site, 2026-12-16: four cached
+	 * pages, four dead nonces). This endpoint is how the page recovers: it runs on load and the
+	 * JS adopts the nonce it returns for every write.
+	 *
+	 * Why that is safe:
+	 * - It is a read. It returns the caller's own list (their own cookie) and
+	 *   changes nothing.
+	 * - A foreign site cannot read the response: admin-ajax.php only echoes an
+	 *   allowed Origin (send_origin_headers()), so cross-origin reads are
+	 *   blocked by the browser.
+	 * - For a logged-out visitor the nonce was never a secret: it is the same
+	 *   for every guest in a 12-hour tick and already printed in every page.
+	 *   A logged-in user's nonce stays bound to their own session, and only
+	 *   their own same-origin page can read it.
+	 * - admin-ajax.php sends no-cache headers, and no page cache stores a POST.
 	 */
 	public static function refresh() {
-		self::verify();
 		wp_send_json_success( self::payload() );
 	}
 
@@ -158,6 +197,7 @@ class RAQ_Ajax {
 				'reference' => $reference,
 				'after'     => RAQ_Frontend::after_submit_mode(),
 				'redirect'  => RAQ_Frontend::redirect_target( $reference ),
+				'nonce'     => wp_create_nonce( 'raq_nonce' ),
 			)
 		);
 	}

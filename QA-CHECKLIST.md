@@ -74,9 +74,9 @@ is up, before any client deploy. Tick each item.
 
 ## Deploy gates (before going live)
 
-- [ ] **Caching vs nonce/count** - move the AJAX nonce + badge count to an
-      uncached bootstrap fetch, or full-page cache will serve a stale count and
-      403 real visitors past the nonce window.
+- [ ] **Caching vs nonce/count** - handled in code since 1.0.3 (count/drawer) and
+      1.3.2 (nonce): see the 1.3.2 section below. Purge the page cache after
+      every plugin update.
 - [ ] **nginx** - add a deny rule for `uploads/raq-quotes/` (the `.htaccess` is
       Apache-only).
 - [ ] Confirm no PHP errors in `debug.log` across the whole flow.
@@ -121,3 +121,24 @@ AND the drawer form (Submission = "inside the drawer").
       notice instead of a checkbox and saving the tab does not touch the stored value.
 - [ ] With the switch off, Dashboard > Updates still lists the plugin update; WP's own
       "Enable auto-updates" column reflects the plugin's decision.
+
+## Cache-proof nonce (1.3.2)
+
+Run on a site with a full-page cache (WP Rocket or LiteSpeed Cache), logged out,
+in a private window, DevTools > Network open. A test submit goes to a staff
+recipient only, never to a client's real inbox.
+
+- [ ] Automated: `tests/cache-nonce-test.sh <local-wp-dir> <url>` passes (local
+      WP only - it adds and submits).
+- [ ] Load a cached page (`x-litespeed-cache: hit`, or WP Rocket's
+      `<!-- This website is like a Rocket` comment) whose printed
+      `raqData.nonce` is older than a day: `admin-ajax.php` `raq_refresh`
+      returns **200** with a `nonce` in its JSON (before 1.3.2: 403).
+- [ ] Add to Quote on that cached page works: the add request is 200 and carries
+      the nonce from the refresh answer, not the printed one.
+- [ ] Submit the drawer / Quote Page form: one quote in **Quotes**, one
+      `generate_lead` in GA4 DebugView / GTM Preview.
+- [ ] Leave a page open past the nonce life (or edit `raqData.nonce` in the
+      console to junk), then Add to Quote: one 403 `raq_bad_nonce`, one
+      `raq_refresh`, one retried add that succeeds - never two adds.
+- [ ] A 403 without `raq_bad_nonce` (e.g. a firewall block) is NOT retried.

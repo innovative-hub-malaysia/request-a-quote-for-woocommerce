@@ -60,7 +60,10 @@ To ship a version: bump `Version:` + `RAQ_VERSION` + `Stable tag` (all three
 must match), add the changelog entry to `readme.txt`, commit, then
 `bin/build-release.sh --publish` - it builds the zip with the plugin slug as
 the top folder, tags `vX.Y.Z` and creates the Release with the zip attached.
-Every site picks it up within ~12 hours.
+Every site picks it up within ~12 hours. Before publishing, run the regression tests on a
+local site: `tests/local-wp-setup.sh <dir>`, serve it with `php -S` as the script prints, then
+`tests/cache-nonce-test.sh` and `node tests/cache-nonce-browser.mjs` (each header says what it
+does and does not prove). `tests/` is export-ignored and never ships.
 
 ## Quick start
 
@@ -119,6 +122,17 @@ Uploads are stored in `wp-content/uploads/raq-quotes/` with a deny `.htaccess`
 
 ## Known issues
 
+- **FIXED in 1.3.2: on full-page-cached sites, quoting died about a day after each cache rebuild
+  (every version up to 1.3.1).** `raqData.nonce` is printed into the page, so WP Rocket / LiteSpeed Cache
+  froze it with the HTML and served it for days (a 7-day TTL on the site where it was found), while a WordPress
+  nonce lives 12-24 h. Every AJAX call (refresh, add, submit) then returned 403 "Your session expired".
+  Found 2026-12-16 on a live LiteSpeed Cache site: four cached pages, four dead nonces, 403 on each;
+  the one uncached page's nonce got 200. 1.3.2: `raq_refresh` is a nonce-free read that returns a fresh nonce,
+  `hydrate()` calls it on load and every write waits for it; every response carries a fresh nonce;
+  a 403 tagged `raq_bad_nonce` gets one refresh + one retry. The writes (add, update, remove, submit)
+  keep their nonce check. The no-JS `admin-post.php` fallback still carries a printed
+  `raq_form_nonce` and still fails on a stale cached page, but a no-JS visitor cannot fill the list
+  anyway (adding needs JS). Regression test: `tests/cache-nonce-test.sh` (see its header).
 - **FIXED in 1.3.1: archive "Add to Quote" buttons did nothing (present 1.0.5 - 1.3.0).**
   `render_loop_quote_button()` printed `data-product-id` while `readContext()` read `data-product_id`,
   so list-page buttons resolved to product id 0 and `sendAdd()` returned silently. 1.3.1 prints

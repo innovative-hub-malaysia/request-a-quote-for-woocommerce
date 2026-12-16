@@ -6,7 +6,7 @@ Tested up to: 6.6
 Requires PHP: 7.4
 WC requires at least: 6.0
 WC tested up to: 9.9
-Stable tag: 1.3.1
+Stable tag: 1.3.2
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -33,6 +33,20 @@ Ground rules:
 Built once, deployable to any no-price B2B store.
 
 == Changelog ==
+
+= 1.3.2 =
+* Fix: on a site with a full-page cache (WP Rocket, LiteSpeed Cache and the
+  like), Add to Quote, the quote drawer and the quote form failed with "Your
+  session expired" once the cached copy of a page was older than about a day.
+  The page carried the security token (nonce) of the moment it was cached,
+  and a WordPress nonce expires after 12-24 hours while a cached page can be
+  served for days. The page now fetches a fresh token from an uncached
+  request when it loads, uses it for every action, and if a token is still
+  rejected it fetches a new one and retries once. Works with any page cache
+  and needs no cache setting. Purge the page cache once after updating.
+* The drawer/count refresh no longer needs a token (it only reads the
+  visitor's own list). Adding, changing, removing and submitting still check
+  it, exactly as before.
 
 = 1.3.1 =
 * Fix: the "Add to Quote" button on shop, category and other product-list
