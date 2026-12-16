@@ -62,6 +62,8 @@ submit_fields() {
 }
 
 RUN=$(date +%s)
+PID=$(wp --path="$WP_DIR" post list --post_type=product --name=raq-test-product --field=ID --format=ids 2>/dev/null)
+case "$PID" in ''|*[!0-9]*) echo "no raq-test-product on $WP_DIR - run tests/local-wp-setup.sh first" >&2; exit 2 ;; esac
 IP_KEY="raq_rate_$(php -r 'echo md5("127.0.0.1");')"
 # Re-runnable: the IP rate limit (5 per 10 min) would block a second run.
 wpe "delete_transient('$IP_KEY');" >/dev/null
@@ -89,11 +91,11 @@ F1=$(json "$T/body" data.nonce)
 check "  returns a fresh nonce that verifies" "$(wpe "wp_set_current_user(0); echo wp_verify_nonce( '$F1', 'raq_nonce' ) ? 'valid' : 'invalid';")" "valid"
 check "  response is no-store" "$(grep -ci '^cache-control:.*no-store' "$T/hdr")" "1"
 check "raq_refresh with no nonce at all -> 200" "$(ajax "$J" refresh -)" "200"
-check "raq_add with the stale nonce -> 403 (writes stay guarded)" "$(ajax "$J" add "$STALE" --data-urlencode product_id=10)" "403"
+check "raq_add with the stale nonce -> 403 (writes stay guarded)" "$(ajax "$J" add "$STALE" --data-urlencode product_id=$PID)" "403"
 check "  tagged raq_bad_nonce (what the JS retries on)" "$(json "$T/body" data.code)" "raq_bad_nonce"
-check "raq_add with no nonce -> 403" "$(ajax "$J" add - --data-urlencode product_id=10)" "403"
+check "raq_add with no nonce -> 403" "$(ajax "$J" add - --data-urlencode product_id=$PID)" "403"
 Q0=$(quotes)
-check "raq_add with the fresh nonce -> 200" "$(ajax "$J" add "$F1" --data-urlencode product_id=10)" "200"
+check "raq_add with the fresh nonce -> 200" "$(ajax "$J" add "$F1" --data-urlencode product_id=$PID)" "200"
 check "  count 1" "$(json "$T/body" data.count)" "1"
 F2=$(json "$T/body" data.nonce)
 check "  WooCommerce session cookie issued (fresh session)" "$(grep -c 'wp_woocommerce_session_' "$J")" "1"
@@ -117,7 +119,7 @@ wpe "update_option( 'raq_test_legacy_wc_nonce', 1 );" >/dev/null
 J2="$T/legacy.jar"
 ajax "$J2" refresh "$STALE" >/dev/null
 L1=$(json "$T/body" data.nonce)
-check "raq_add with the pre-session nonce -> 200" "$(ajax "$J2" add "$L1" --data-urlencode product_id=10)" "200"
+check "raq_add with the pre-session nonce -> 200" "$(ajax "$J2" add "$L1" --data-urlencode product_id=$PID)" "200"
 L2=$(json "$T/body" data.nonce)
 check "  the add answer's nonce differs (minted for the new session)" "$([ "$L1" != "$L2" ] && echo differs)" "differs"
 EMAIL2="raq-test-$RUN-b@example.test"
@@ -133,12 +135,12 @@ curl -s -c "$J3" -o /dev/null "$BASE/wp-login.php"
 curl -s -b "$J3" -c "$J3" -o /dev/null --data-urlencode log=raqcustomer --data-urlencode pwd=raq-local-test-only \
   --data-urlencode testcookie=1 --data-urlencode "redirect_to=$BASE/" "$BASE/wp-login.php"
 check "logged in" "$(grep -c 'wordpress_logged_in_' "$J3")" "1"
-check "raq_add with a guest nonce -> 403 (CSRF protection unchanged)" "$(ajax "$J3" add "$F1" --data-urlencode product_id=10)" "403"
+check "raq_add with a guest nonce -> 403 (CSRF protection unchanged)" "$(ajax "$J3" add "$F1" --data-urlencode product_id=$PID)" "403"
 check "raq_refresh -> 200" "$(ajax "$J3" refresh -)" "200"
 U1=$(json "$T/body" data.nonce)
 check "  user nonce differs from the guest nonce" "$([ "$U1" != "$F1" ] && echo differs)" "differs"
-check "raq_add with the user's fresh nonce -> 200" "$(ajax "$J3" add "$U1" --data-urlencode product_id=10)" "200"
-ajax "$J3" remove "$(json "$T/body" data.nonce)" --data-urlencode "key=$(wpe 'echo RAQ_Quote_List::line_key( 10, 0, array() );')" >/dev/null
+check "raq_add with the user's fresh nonce -> 200" "$(ajax "$J3" add "$U1" --data-urlencode product_id=$PID)" "200"
+ajax "$J3" remove "$(json "$T/body" data.nonce)" --data-urlencode "key=$(wpe "echo RAQ_Quote_List::line_key( $PID, 0, array() );")" >/dev/null
 
 echo "== 5. Cross-origin read of raq_refresh"
 ajax "$J3" refresh - -H "Origin: https://evil.example" >/dev/null

@@ -21,7 +21,8 @@
 //
 // What it does NOT prove: real WP Rocket / LiteSpeed (the cache is a stand-in that serves a stored
 // copy before WordPress loads), reCAPTCHA (no keys on the test site), mail delivery, real GA4 or
-// GTM (window.dataLayer is a plain array here), or a mobile browser.
+// GTM (window.dataLayer is a plain array here, so only fireGA4()'s dataLayer branch runs - a site
+// with a Measurement ID set takes the gtag() branch), or a mobile browser.
 
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -41,7 +42,6 @@ if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(BASE)) {
 }
 const BRAVE = process.env.BRAVE || '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
 const PAGE_PATH = '/product/raq-test-product/';
-const PRODUCT_ID = 10;
 
 let pass = 0;
 let fail = 0;
