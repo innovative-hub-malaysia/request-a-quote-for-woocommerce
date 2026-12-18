@@ -46,6 +46,17 @@ Built once, deployable to any no-price B2B store.
   wraps beside it, on any theme.
 * Works as soon as the update installs, with no cache or optimizer setting
   to change: quote lines come from an uncached request.
+* WP Rocket: the plugin now adds its quote-list selectors to the Remove
+  Unused CSS safelist (rocket_rucss_safelist), so the finishing touches stay
+  too (image border, bold product name, Quote Page table header). A site
+  already using Remove Unused CSS picks this up once its used CSS is
+  regenerated (WP Rocket > Clear Used CSS); the layout fix above does not
+  wait for that.
+* Also contains the 1.3.2 changes, released together with this version:
+  quoting keeps working on sites with a full-page cache (a fresh security
+  token is fetched on every page load instead of the cached one expiring
+  after a day), and the page cache is purged once after each upgrade. The
+  1.3.2 changelog entry has the details.
 
 = 1.3.2 =
 * Fix: on a site with a full-page cache (WP Rocket, LiteSpeed Cache and the

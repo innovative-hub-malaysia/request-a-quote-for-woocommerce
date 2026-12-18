@@ -134,6 +134,11 @@ Uploads are stored in `wp-content/uploads/raq-quotes/` with a deny `.htaccess`
   a fixed square image box, `flex: 1 1 0%; min-width: 0` on the name column, `overflow-wrap: anywhere` on the
   name, and middle-aligned summary cells with the name's left padding. `raq-frontend.css` keeps only cosmetics for these classes. **Rule for new AJAX-rendered markup:**
   anything that breaks the layout when missing goes inline; a stylesheet rule for it may silently not exist.
+  On WP Rocket sites (3.11+) `RAQ_Frontend::rucss_safelist()` also adds `(.*).raq-drawer(.*)`, `(.*).raq-line(.*)`,
+  `(.*).raq-qty(.*)`, `(.*).raq-remove(.*)`, `(.*).raq-sum(.*)` and `(.*).raq-quote-page(.*)` through the
+  `rocket_rucss_safelist` filter, so the cosmetics survive too. Registered only when `WP_ROCKET_VERSION` is defined.
+  It reaches a page only when that page's used CSS is regenerated (WP Rocket's "Clear Used CSS"): WP Rocket's
+  page-cache clean, which `RAQ_Upgrade` calls, does not touch used CSS.
 - **FIXED in 1.3.2: on full-page-cached sites, quoting died about a day after each cache rebuild
   (every version up to 1.3.1).** `raqData.nonce` is printed into the page, so WP Rocket / LiteSpeed Cache
   froze it with the HTML and served it for days (a 7-day TTL on the site where it was found), while a WordPress

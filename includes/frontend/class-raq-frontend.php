@@ -33,6 +33,39 @@ class RAQ_Frontend {
 		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'enqueue' ) );
 		add_shortcode( 'raq_quote_button', array( __CLASS__, 'shortcode_button' ) );
 		add_action( 'wp_footer', array( __CLASS__, 'render_footer' ) );
+
+		// WP Rocket's Remove Unused CSS: keep the rules for AJAX-only markup.
+		// boot() runs on plugins_loaded, so WP Rocket has defined this by now.
+		if ( defined( 'WP_ROCKET_VERSION' ) ) {
+			add_filter( 'rocket_rucss_safelist', array( __CLASS__, 'rucss_safelist' ) );
+		}
+	}
+
+	/**
+	 * Patterns added to WP Rocket's Remove Unused CSS safelist.
+	 *
+	 * The drawer lines and the Quote Page rows arrive by AJAX after load, so
+	 * RUCSS never sees their classes and drops their rules. Their layout is
+	 * inline (see thumb_html()) and needs none of this; the safelist keeps the
+	 * cosmetics in raq-frontend.css too (image border, bold name, summary
+	 * table header). `rocket_rucss_safelist` (WP Rocket 3.11+) filters the
+	 * safelist sent with each used-CSS job; `(.*)` is WP Rocket's wildcard.
+	 * A page picks this up only when its used CSS is regenerated (WP Rocket's
+	 * "Clear Used CSS"); a page-cache purge does not regenerate it.
+	 *
+	 * @param mixed $safelist The site's own safelist entries.
+	 * @return array
+	 */
+	public static function rucss_safelist( $safelist ) {
+		$ours = array(
+			'(.*).raq-drawer(.*)',
+			'(.*).raq-line(.*)',
+			'(.*).raq-qty(.*)',
+			'(.*).raq-remove(.*)',
+			'(.*).raq-sum(.*)',
+			'(.*).raq-quote-page(.*)',
+		);
+		return array_values( array_unique( array_merge( is_array( $safelist ) ? $safelist : array(), $ours ) ) );
 	}
 
 	/**
