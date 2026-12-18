@@ -17,6 +17,16 @@ defined( 'ABSPATH' ) || exit;
 class RAQ_Frontend {
 
 	/**
+	 * Edge of the square product image on a drawer line, in px.
+	 */
+	const DRAWER_THUMB_PX = 66;
+
+	/**
+	 * Edge of the square product image in the Quote Page summary, in px.
+	 */
+	const SUMMARY_THUMB_PX = 76;
+
+	/**
 	 * Hook registration.
 	 */
 	public static function init() {
@@ -333,8 +343,39 @@ class RAQ_Frontend {
 	}
 
 	/**
+	 * A quote line's product image, sized to a fixed square box.
+	 *
+	 * WHY THE SIZE IS INLINE: quote lines (drawer and Quote Page summary) only
+	 * ever arrive through the AJAX refresh, after the page has loaded. Page
+	 * optimizers that "remove unused CSS" build their stylesheet from what the
+	 * page holds at load, never see these classes, and drop their rules - the
+	 * image then renders at its 300px attribute size and crushes the product
+	 * name into a sliver. A style attribute travels with the markup, so no
+	 * optimizer can strip it and no theme selector can out-rank it.
+	 * raq-frontend.css keeps only the cosmetics (border, radius, padding).
+	 *
+	 * @param WC_Product $product The line's product or variation.
+	 * @param int        $px      Edge of the square box.
+	 * @return string Image HTML from WC_Product::get_image() (attributes escaped by WordPress).
+	 */
+	public static function thumb_html( $product, $px ) {
+		return $product->get_image(
+			'woocommerce_thumbnail',
+			array(
+				'style' => sprintf(
+					'display:block;box-sizing:border-box;width:%1$dpx;height:%1$dpx;max-width:none;object-fit:contain',
+					absint( $px )
+				),
+			)
+		);
+	}
+
+	/**
 	 * The drawer body: the list of quote lines. Shared by the PHP render and
 	 * the AJAX refresh. Every dynamic value is escaped here.
+	 *
+	 * The layout-critical declarations (thumbnail box, name column) are inline
+	 * for the reason given on thumb_html().
 	 *
 	 * @return string
 	 */
@@ -380,9 +421,9 @@ class RAQ_Frontend {
 
 			$rows .= sprintf(
 				'<div class="raq-line" data-key="%1$s">
-					<div class="raq-line__thumb">%2$s</div>
-					<div class="raq-line__info">
-						<span class="raq-line__name">%3$s</span>
+					<div class="raq-line__thumb" style="%8$s">%2$s</div>
+					<div class="raq-line__info" style="flex:1 1 0%%;min-width:0">
+						<span class="raq-line__name" style="display:block;overflow-wrap:anywhere">%3$s</span>
 						%4$s
 						<div class="raq-line__qty">
 							%5$s
@@ -391,12 +432,13 @@ class RAQ_Frontend {
 					</div>
 				</div>',
 				esc_attr( $item['key'] ),
-				$item['thumb'], // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- wc_product get_image is safe HTML.
+				self::thumb_html( $item['product'], self::DRAWER_THUMB_PX ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- wc_product get_image is safe HTML.
 				$name,
 				$meta,
 				$qty_ctrl, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
 				esc_attr__( 'Remove', 'request-a-quote-for-woocommerce' ),
-				esc_html__( 'Remove', 'request-a-quote-for-woocommerce' )
+				esc_html__( 'Remove', 'request-a-quote-for-woocommerce' ),
+				esc_attr( sprintf( 'flex:0 0 %1$dpx;width:%1$dpx', self::DRAWER_THUMB_PX ) )
 			);
 		}
 

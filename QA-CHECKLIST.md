@@ -29,6 +29,10 @@ is up, before any client deploy. Tick each item.
 - [ ] **Variable product**: attributes selectable, button appears after choosing,
       correct variation captured.
 - [ ] Drawer: change qty, remove line, count updates, persists on reload (guest).
+- [ ] **Drawer + Quote Page image size** with any "remove unused CSS" optimizer ON
+      (e.g. WP Rocket Remove Unused CSS): the line image is a small square (66px in
+      the drawer, 76px in the Quote Page summary) and a long product name wraps in
+      full beside it. (Regression guard for the 1.3.3 inline-sizing fix.)
 - [ ] Guest vs logged-in list both persist correctly.
 - [ ] Cart / checkout URLs redirect to the Quote Page.
 - [ ] My Account: payment-methods tab gone.

@@ -123,6 +123,17 @@ Uploads are stored in `wp-content/uploads/raq-quotes/` with a deny `.htaccess`
 
 ## Known issues
 
+- **FIXED in 1.3.3: on sites running a "remove unused CSS" optimizer, the drawer image rendered at
+  300px and crushed the product name (all earlier versions).** Since 1.0.3 the drawer lines and
+  the Quote Page rows arrive only through `raq_refresh`, after load. An optimizer that builds a per-page
+  stylesheet from what the page holds at load (found with WP Rocket's Remove Unused CSS, 2026-12-18) never sees
+  `.raq-line__thumb`, `.raq-line__info`, `.raq-sum__thumb` and the rest, so it drops their rules: the image
+  fell back to its `width="300"` attribute and the name column shrank to its longest word. It kept
+  `.raq-line` itself (probably because the JS names that class), so the bug looked like a theme conflict. 1.3.3 writes the layout-critical
+  declarations on the markup (`RAQ_Frontend::thumb_html()`, `drawer_body_html()`, `RAQ_Form::summary_items_html()`):
+  a fixed square image box, `flex: 1 1 0%; min-width: 0` on the name column, `overflow-wrap: anywhere` on the
+  name, and middle-aligned summary cells with the name's left padding. `raq-frontend.css` keeps only cosmetics for these classes. **Rule for new AJAX-rendered markup:**
+  anything that breaks the layout when missing goes inline; a stylesheet rule for it may silently not exist.
 - **FIXED in 1.3.2: on full-page-cached sites, quoting died about a day after each cache rebuild
   (every version up to 1.3.1).** `raqData.nonce` is printed into the page, so WP Rocket / LiteSpeed Cache
   froze it with the HTML and served it for days (a 7-day TTL on the site where it was found), while a WordPress

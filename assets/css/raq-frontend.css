@@ -254,24 +254,19 @@
 	padding-top: 0;
 }
 
+/* The thumbnail box (66px square, object-fit: contain, never shrinks) and the
+ * name column (flex: 1, min-width: 0, wrapping) are set INLINE on the markup
+ * by RAQ_Frontend::drawer_body_html() / thumb_html(). Lines arrive by AJAX, so
+ * optimizers that remove unused CSS drop rules for these classes; the inline
+ * declarations survive that and any theme. Only cosmetics live here. */
 .raq-line__thumb img {
-	width: 66px;
-	height: 66px;
-	object-fit: contain; /* show the whole product, never crop */
 	background: #fff;
 	border: 1px solid var(--raq-line);
 	border-radius: 8px;
 	padding: 3px;
-	box-sizing: border-box;
-}
-
-.raq-line__info {
-	flex: 1;
-	min-width: 0;
 }
 
 .raq-line__name {
-	display: block;
 	font-weight: 600;
 	color: var(--raq-ink);
 }
@@ -398,16 +393,12 @@
 	padding-right: 0;
 }
 
+/* Size (76px square, object-fit: contain) is inline, as for drawer lines. */
 .raq-sum__thumb img {
-	width: 76px;
-	height: 76px;
-	object-fit: contain; /* show the whole product, never crop */
 	background: #fff;
 	border: 1px solid var(--raq-line);
 	border-radius: 8px;
 	padding: 3px;
-	display: block;
-	box-sizing: border-box;
 }
 
 .raq-sum__name {

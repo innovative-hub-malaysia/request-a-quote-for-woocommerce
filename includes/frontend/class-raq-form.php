@@ -155,11 +155,14 @@ class RAQ_Form {
 
 		$show_qty = RAQ_Settings::get( 'qty_selector', true );
 
+		// Image size, cell alignment and name wrapping are inline: these rows
+		// only arrive by AJAX, so a CSS optimizer can strip their stylesheet
+		// rules. See RAQ_Frontend::thumb_html().
 		$rows = '';
 		foreach ( $items as $item ) {
-			$thumb    = '<td class="raq-sum__thumb">' . $item['thumb'] . '</td>'; // wc image = safe HTML.
-			$qty_cell = $show_qty ? sprintf( '<td class="raq-sum__qty">%d</td>', (int) $item['qty'] ) : '';
-			$rows    .= '<tr>' . $thumb . '<td class="raq-sum__name">' . esc_html( $item['name'] ) . '</td>' . $qty_cell . '</tr>';
+			$thumb    = '<td class="raq-sum__thumb" style="vertical-align:middle">' . RAQ_Frontend::thumb_html( $item['product'], RAQ_Frontend::SUMMARY_THUMB_PX ) . '</td>'; // wc image = safe HTML.
+			$qty_cell = $show_qty ? sprintf( '<td class="raq-sum__qty" style="vertical-align:middle">%d</td>', (int) $item['qty'] ) : '';
+			$rows    .= '<tr>' . $thumb . '<td class="raq-sum__name" style="vertical-align:middle;padding-left:16px;overflow-wrap:anywhere">' . esc_html( $item['name'] ) . '</td>' . $qty_cell . '</tr>';
 		}
 
 		$qty_head = $show_qty ? '<th>' . esc_html__( 'Qty', 'request-a-quote-for-woocommerce' ) . '</th>' : '';

@@ -6,7 +6,7 @@ Tested up to: 6.6
 Requires PHP: 7.4
 WC requires at least: 6.0
 WC tested up to: 9.9
-Stable tag: 1.3.2
+Stable tag: 1.3.3
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -33,6 +33,19 @@ Ground rules:
 Built once, deployable to any no-price B2B store.
 
 == Changelog ==
+
+= 1.3.3 =
+* Fix: on sites that run a "remove unused CSS" optimizer (such as WP Rocket's
+  Remove Unused CSS), the product image in the quote drawer showed at full
+  thumbnail size (about 300px) and squeezed the product name into a narrow,
+  cut-off column. The Quote Page summary had the same problem. Quote lines
+  arrive after the page loads, so the optimizer never sees them and drops
+  their CSS rules. The image box (66px in the drawer, 76px on the Quote Page)
+  and the name column are now set on the markup itself, which no optimizer
+  or theme rule can remove: the image stays small and the full product name
+  wraps beside it, on any theme.
+* Works as soon as the update installs, with no cache or optimizer setting
+  to change: quote lines come from an uncached request.
 
 = 1.3.2 =
 * Fix: on a site with a full-page cache (WP Rocket, LiteSpeed Cache and the
