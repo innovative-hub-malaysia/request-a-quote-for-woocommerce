@@ -42,15 +42,19 @@ Built once, deployable to any no-price B2B store.
   WP Rocket to run its quote script and jQuery straight away, so there is
   no exclusion to add by hand on any site. A first Add to Quote click still
   adds exactly one item.
-* The same for LiteSpeed Cache's "Load JS Deferred: Delayed" setting.
-* PageSpeed: jQuery now loads at page load instead of waiting for the first
+* LiteSpeed Cache's Delayed mode: the same scripts are excluded (checked
+  against LiteSpeed's source, not yet on a live LiteSpeed site).
+* PageSpeed: jQuery now loads at page load, sitewide (every front-end page
+  while the plugin's Master Switch is on), instead of waiting for the first
   interaction. It is WordPress's own copy (about 37 KB compressed, with
   jQuery Migrate), many themes and plugins need it early anyway, and WP
   Rocket's "safe mode" for delayed JavaScript makes the same choice. Google
   reCAPTCHA and gtag.js stay delayed: they are needed only when the visitor
   clicks or submits.
-* Works once the page cache is rebuilt: the plugin purges it once after the
-  upgrade, so there is nothing to clear by hand.
+* Works once the page cache is rebuilt: after the upgrade the plugin purges
+  the page cache once if the site runs LiteSpeed Cache, WP Rocket, W3 Total
+  Cache, WP Super Cache, WP Fastest Cache or SiteGround Optimizer. A host or
+  CDN edge cache (such as Cloudflare APO) may still need its own purge.
 
 = 1.3.3 =
 * Fix: on sites that run a "remove unused CSS" optimizer (such as WP Rocket's
@@ -310,4 +314,4 @@ First stable release, after a full security + code-quality + functional QC
 == Upgrade Notice ==
 
 = 1.3.4 =
-Sites that delay JavaScript (WP Rocket, LiteSpeed Cache) no longer show an empty Quote Page until the visitor's first interaction. No settings to change.
+Sites using WP Rocket's "Delay JavaScript execution" no longer show an empty Quote Page until the visitor's first interaction. No settings to change. LiteSpeed Cache's Delayed mode: the same scripts are excluded (checked against LiteSpeed's source, not yet on a live LiteSpeed site).

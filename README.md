@@ -128,20 +128,27 @@ Uploads are stored in `wp-content/uploads/raq-quotes/` with a deny `.htaccess`
   (all earlier versions).** WP Rocket's "Delay JavaScript execution" held back `raq-frontend.js` and jQuery
   (found 2026-12-18 while installing 1.3.3), so `hydrate()` never ran at load. 1.3.4 keeps them out of the
   delay with no site setting: `RAQ_Frontend::delay_js_exclusions()` on `rocket_delay_js_exclusions` (WP Rocket
-  3.9+, registered only when `WP_ROCKET_VERSION` is defined, and only on pages where `raq-frontend` was enqueued)
+  3.9+, registered only when `WP_ROCKET_VERSION` is defined, and only on pages where `raq-frontend` was enqueued,
+  which is every front-end page while the Master Switch is on, so in practice sitewide)
   adds `raq-frontend-js` (the tag id, which WP Rocket's minify keeps; it also covers the `-extra` raqData block),
-  the script path, `jquery-core-js`, `jquery-migrate-js` and a jQuery path regex. WP Rocket matches each entry as
+  the script path, `jquery-core-js`, `jquery-migrate-js` and a jQuery path regex that only matches a `src` ending in
+  `jquery[-migrate][-x.y.z][.slim][.min].js` (so `jquery.json.min.js`, `jquery.jscrollpane.min.js` or an inline script
+  naming the file stay delayed). WP Rocket matches each entry as
   a case-insensitive regex against the whole `<script>` tag and escapes `+` first, so the patterns use no `+`.
-  LiteSpeed Cache gets the same with plain substrings, its format, only when `LSCWP_V` is defined:
+  LiteSpeed Cache's Delayed mode: the same scripts are excluded (checked against LiteSpeed's source, not yet on a
+  live LiteSpeed site), as plain substrings, its format, only when `LSCWP_V` is defined:
   `RAQ_Frontend::litespeed_js_exclusions()` on `litespeed_optm_js_defer_exc` adds them only in "Load JS Deferred:
   Delayed" mode (`apply_filters( 'litespeed_conf', 'optm-js_defer' )` is 2; plain Deferred needs nothing and would
   only make jQuery render-blocking), and `litespeed_guest_js_exclusions()` on the guest-mode `litespeed_optm_gm_js_exc`
-  (always delayed). The jQuery id patterns end at the quote (`jquery-core-js["']`), so another plugin's
+  (always delayed). The jQuery entries carry their boundary (`/jquery.min.js?` and `/jquery.min.js$`, LiteSpeed's
+  end-of-URL marker, and the same for Migrate and the unminified copies). The jQuery id patterns end at the quote (`jquery-core-js["']`), so another plugin's
   `jquery-core-js-after` block keeps its own timing.
   reCAPTCHA and gtag.js stay delayed on purpose: WP Rocket's delay runtime attaches click listeners and replays an
   early click only after its delayed scripts ran, so they are loaded before RAQ needs them, and a first click adds
   one item, not two (checked in a local emulation of WP Rocket 3.24 with its runtime 2.0.5). Trade-off: jQuery
-  (about 37 KB compressed with Migrate) now loads at page load on RAQ pages, as in WP Rocket's own safe mode.
+  (about 37 KB compressed with Migrate) now loads at page load sitewide (every front-end page while the Master
+  Switch is on), as in WP Rocket's own safe mode. The upgrade purge covers the six cache plugins `RAQ_Upgrade`
+  knows; a host or CDN edge cache (such as Cloudflare APO) may still need its own purge.
   Not covered: other optimizers' delay features (Perfmatters, FlyingPress, SiteGround Optimizer and the like) still
   need RAQ's script and jQuery excluded by hand.
 - **FIXED in 1.3.3: on sites running a "remove unused CSS" optimizer, the drawer image rendered at

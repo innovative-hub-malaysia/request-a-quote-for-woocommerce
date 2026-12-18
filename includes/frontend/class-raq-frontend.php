@@ -88,15 +88,20 @@ class RAQ_Frontend {
 	 * - jQuery core + migrate: the script runs on jQuery, so un-delaying it
 	 *   alone would throw. This is WP Rocket's own "safe mode" exclusion.
 	 *   The ids end at the quote, so another plugin's jquery-core-js-after
-	 *   block keeps its own timing.
+	 *   block keeps its own timing. The path pattern only matches a src
+	 *   attribute ending in jquery[-migrate][-x.y.z][.slim][.min].js, so
+	 *   jquery.json.min.js, jquery.jscrollpane.min.js or an inline script
+	 *   that names the file stay delayed.
 	 * reCAPTCHA and gtag.js stay delayed: they are used only on a click or a
 	 * submit, and WP Rocket attaches click listeners and replays an early
 	 * click only after its delayed scripts have run.
 	 *
 	 * WP Rocket (3.9+) matches each entry as a case-insensitive regex against
 	 * the whole <script> tag. It escapes "+" first, so none is used here.
-	 * Only pages that load the script get them: WP Rocket filters the page
-	 * at the end of the request, after the footer scripts were printed.
+	 * Only pages that load the script get them (WP Rocket filters the page
+	 * at the end of the request, after the footer scripts were printed).
+	 * RAQ loads it on every front-end page while the Master Switch is on, so
+	 * in practice this is sitewide.
 	 *
 	 * @param mixed $excluded The exclusions so far (WP Rocket's and the site's).
 	 * @return array
@@ -111,7 +116,7 @@ class RAQ_Frontend {
 			'/assets/js/raq-frontend(\.min)?\.js',
 			'jquery-core-js["\']',
 			'jquery-migrate-js["\']',
-			'/jquery(-migrate)?(-[0-9.]*)?(\.slim)?(\.min)?\.js',
+			'src\s*=\s*["\'][^"\']*/jquery(-migrate)?(-[0-9.]*)?(\.slim)?(\.min)?\.js(\?[^"\']*)?["\']',
 		);
 		return array_values( array_unique( array_merge( $excluded, $ours ) ) );
 	}
@@ -142,7 +147,10 @@ class RAQ_Frontend {
 	 * The same need as delay_js_exclusions(), in LiteSpeed's format: a plain
 	 * substring, matched against an external script's URL or an inline
 	 * script's code (never its id). LiteSpeed reads the list on `init`,
-	 * before scripts are enqueued, so it is not limited to RAQ's pages.
+	 * before scripts are enqueued, so it applies sitewide. The jQuery entries
+	 * carry their boundary: "?" (a ?ver= query follows) or a trailing "$",
+	 * LiteSpeed's end-of-URL marker (query strings removed). A bare
+	 * "/jquery.js" would also hit jquery.json.min.js or jquery.jscrollpane.
 	 *
 	 * @param mixed $excluded The exclusions so far (LiteSpeed's and the site's).
 	 * @return array
@@ -151,10 +159,14 @@ class RAQ_Frontend {
 		$ours = array(
 			'/assets/js/raq-frontend',
 			'var raqData',
-			'/jquery.min.js',
-			'/jquery-migrate.min.js',
-			'/jquery.js',
-			'/jquery-migrate.js',
+			'/jquery.min.js?',
+			'/jquery.min.js$',
+			'/jquery-migrate.min.js?',
+			'/jquery-migrate.min.js$',
+			'/jquery.js?',
+			'/jquery.js$',
+			'/jquery-migrate.js?',
+			'/jquery-migrate.js$',
 		);
 		return array_values( array_unique( array_merge( is_array( $excluded ) ? $excluded : array(), $ours ) ) );
 	}

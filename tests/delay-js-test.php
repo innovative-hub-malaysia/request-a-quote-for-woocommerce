@@ -80,6 +80,8 @@ if ( $raq_wpr ) {
 	foreach ( $raq_ours as $raq_p ) {
 		$raq_check( "no '+', '?ver' or '#' (WP Rocket's escape leaves it as written): $raq_p", $raq_wpr_escape( $raq_p ) === $raq_p );
 	}
+	// Control: an unanchored jQuery path (the first 1.3.4 draft) does hit a jQuery plugin's file.
+	$raq_check( 'control: an unanchored jQuery path matches jquery.json.min.js', array() !== $raq_wpr_hits( array( '/jquery(-migrate)?(-[0-9.]*)?(\.slim)?(\.min)?\.js' ), '<script src="/js/jquery.json.min.js"></script>' ) );
 	// Control: the escape trap is real - a '+' quantifier stops matching once WP Rocket escapes it.
 	$raq_check( "control: a '+' pattern fails after WP Rocket's escape", array() === $raq_wpr_hits( array( 'jquery-[0-9.]+\.min\.js' ), '<script src="/jquery-3.7.1.min.js"></script>' ) );
 
@@ -91,6 +93,7 @@ if ( $raq_wpr ) {
 		'jQuery core'                                             => '<script src="https://example.com/wp-includes/js/jquery/jquery.min.js?ver=3.7.1" id="jquery-core-js"></script>',
 		'jQuery Migrate'                                          => '<script src="https://example.com/wp-includes/js/jquery/jquery-migrate.min.js?ver=3.4.1" id="jquery-migrate-js"></script>',
 		'jQuery from a CDN, versioned file name, no id'           => '<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>',
+		'jQuery slim, no query string, no id'                     => "<script src='https://cdn.example.com/js/jquery.slim.min.js'></script>",
 	);
 	foreach ( $raq_should as $raq_label => $raq_tag ) {
 		$raq_h = $raq_wpr_hits( $raq_ours, $raq_tag );
@@ -107,6 +110,10 @@ if ( $raq_wpr ) {
 		"RAQ's reCAPTCHA (stays delayed)" => '<script src="https://www.google.com/recaptcha/api.js?render=SITEKEY" id="raq-recaptcha-js"></script>',
 		"another plugin's jquery-core-js-after block" => '<script id="jquery-core-js-after">jQuery(function($){ $(".x").someDelayedPlugin(); });</script>',
 		"another plugin's jquery-migrate-js-before block" => '<script id="jquery-migrate-js-before">window.jQueryMigrateMute = true;</script>',
+		'jquery.json.min.js'             => '<script src="https://example.com/wp-content/plugins/x/js/jquery.json.min.js?ver=2.6" id="jquery-json-js"></script>',
+		'jquery.jscrollpane.min.js'      => '<script src="https://example.com/wp-content/themes/x/js/jquery.jscrollpane.min.js?ver=2.2" id="jscrollpane-js"></script>',
+		'jquery.jstree.js'               => '<script src="https://example.com/wp-content/plugins/x/js/jquery.jstree.js" id="jstree-js"></script>',
+		'an inline script naming /jquery.min.js' => '<script id="x-js-after">var jqUrl = "https://example.com/wp-includes/js/jquery/jquery.min.js";</script>',
 	);
 	foreach ( $raq_should_not as $raq_label => $raq_tag ) {
 		$raq_h = $raq_wpr_hits( $raq_ours, $raq_tag );
@@ -118,9 +125,9 @@ if ( $raq_ls ) {
 	$raq_check( 'litespeed_optm_js_defer_exc hooked', 10 === has_filter( 'litespeed_optm_js_defer_exc', array( 'RAQ_Frontend', 'litespeed_js_exclusions' ) ) );
 	$raq_check( 'litespeed_optm_gm_js_exc hooked (guest mode)', 10 === has_filter( 'litespeed_optm_gm_js_exc', array( 'RAQ_Frontend', 'litespeed_guest_js_exclusions' ) ) );
 	$raq_ls_ours = RAQ_Frontend::litespeed_guest_js_exclusions( array() );
-	$raq_check( 'guest mode (always delayed): six entries', 6 === count( $raq_ls_ours ), implode( ' ', $raq_ls_ours ) );
+	$raq_check( 'guest mode (always delayed): ten entries', 10 === count( $raq_ls_ours ), implode( ' ', $raq_ls_ours ) );
 	$raq_ls_merged = RAQ_Frontend::litespeed_guest_js_exclusions( array( 'site-own.js', 'var raqData' ) );
-	$raq_check( "site's own entry kept first, deduped", 'site-own.js' === $raq_ls_merged[0] && 7 === count( $raq_ls_merged ) && array_keys( $raq_ls_merged ) === range( 0, 6 ) );
+	$raq_check( "site's own entry kept first, deduped", 'site-own.js' === $raq_ls_merged[0] && 11 === count( $raq_ls_merged ) && array_keys( $raq_ls_merged ) === range( 0, 10 ) );
 	$raq_check( 'non-array input tolerated', $raq_ls_ours === RAQ_Frontend::litespeed_guest_js_exclusions( null ) );
 
 	// Defer list: only in Delayed mode, read through LiteSpeed's `litespeed_conf` API (stubbed here).
@@ -133,26 +140,41 @@ if ( $raq_ls ) {
 	$raq_check( 'Deferred mode (1): defer list unchanged', array( 'site-own.js' ) === RAQ_Frontend::litespeed_js_exclusions( array( 'site-own.js' ) ) );
 	$raq_ls_mode = 2;
 	$raq_ls_delayed = RAQ_Frontend::litespeed_js_exclusions( array( 'site-own.js' ) );
-	$raq_check( 'Delayed mode (2): site entry + the six', 'site-own.js' === $raq_ls_delayed[0] && 7 === count( $raq_ls_delayed ) );
-	$raq_check( 'Delayed mode, through the hook', 7 === count( apply_filters( 'litespeed_optm_js_defer_exc', array( 'site-own.js' ) ) ) );
+	$raq_check( 'Delayed mode (2): site entry + the ten', 'site-own.js' === $raq_ls_delayed[0] && 11 === count( $raq_ls_delayed ) );
+	$raq_check( 'Delayed mode, through the hook', 11 === count( apply_filters( 'litespeed_optm_js_defer_exc', array( 'site-own.js' ) ) ) );
 	$raq_check( 'Delayed mode, non-array input tolerated', $raq_ls_ours === RAQ_Frontend::litespeed_js_exclusions( null ) );
 	remove_filter( 'litespeed_conf', $raq_ls_conf );
 
-	// LiteSpeed Utility::str_hit_array(): plain strpos for entries without ^ / $ (none of ours has one).
+	// LiteSpeed Utility::str_hit_array() (lscache master): ^x$ exact, x$ suffix, ^x prefix, else strpos.
 	$raq_ls_hit = static function ( $needle ) use ( $raq_ls_ours ) {
 		foreach ( $raq_ls_ours as $item ) {
-			if ( false !== strpos( $needle, $item ) ) {
+			if ( '^' === substr( $item, 0, 1 ) && '$' === substr( $item, -1 ) ) {
+				$hit = substr( $item, 1, -1 ) === $needle;
+			} elseif ( '$' === substr( $item, -1 ) ) {
+				$hit = substr( $item, 0, -1 ) === substr( $needle, -strlen( $item ) + 1 );
+			} elseif ( '^' === substr( $item, 0, 1 ) ) {
+				$hit = substr( $item, 1 ) === substr( $needle, 0, strlen( $item ) - 1 );
+			} else {
+				$hit = false !== strpos( $needle, $item );
+			}
+			if ( $hit ) {
 				return $item;
 			}
 		}
 		return false;
 	};
-	$raq_check( 'no entry starts with ^ or ends with $', 0 === count( preg_grep( '/^\^|\$$/', $raq_ls_ours ) ) );
+	$raq_check( 'no entry starts with ^; only the jQuery entries end with $', 0 === count( preg_grep( '/^\^/', $raq_ls_ours ) ) && 4 === count( preg_grep( '/^\/jquery.*\$$/', $raq_ls_ours ) ) && 4 === count( preg_grep( '/\$$/', $raq_ls_ours ) ) );
+	// Control: a bare '/jquery.js' (the first 1.3.4 draft) does hit a jQuery plugin's file.
+	$raq_check( "control: a bare '/jquery.js' substring hits jquery.jscrollpane.min.js", false !== strpos( 'https://example.com/js/jquery.jscrollpane.min.js?ver=2.2', '/jquery.js' ) );
 	$raq_ls_should = array(
 		'raq-frontend.js URL'   => 'https://example.com/wp-content/plugins/request-a-quote-for-woocommerce/assets/js/raq-frontend.js?ver=1.3.4',
 		'raqData inline code'   => "\nvar raqData = {\"ajaxUrl\":\"https:\\/\\/example.com\\/wp-admin\\/admin-ajax.php\"};\n",
 		'jQuery core URL'       => 'https://example.com/wp-includes/js/jquery/jquery.min.js?ver=3.7.1',
 		'jQuery Migrate URL'    => 'https://example.com/wp-includes/js/jquery/jquery-migrate.min.js?ver=3.4.1',
+		'jQuery core URL, query string removed' => 'https://example.com/wp-includes/js/jquery/jquery.min.js',
+		'jQuery Migrate URL, query string removed' => 'https://example.com/wp-includes/js/jquery/jquery-migrate.min.js',
+		'jQuery core URL, SCRIPT_DEBUG copy' => 'https://example.com/wp-includes/js/jquery/jquery.js?ver=3.7.1',
+		'jQuery Migrate URL, SCRIPT_DEBUG copy, no query' => 'https://example.com/wp-includes/js/jquery/jquery-migrate.js',
 	);
 	foreach ( $raq_ls_should as $raq_label => $raq_needle ) {
 		$raq_check( "kept at load: $raq_label", false !== $raq_ls_hit( $raq_needle ) );
@@ -164,6 +186,10 @@ if ( $raq_ls ) {
 		'gtag.js URL'             => 'https://www.googletagmanager.com/gtag/js?id=G-TEST123',
 		'reCAPTCHA URL'           => 'https://www.google.com/recaptcha/api.js?render=SITEKEY',
 		'gtag config inline code' => 'window.dataLayer = window.dataLayer || [];function gtag(){dataLayer.push(arguments);}gtag("js", new Date());',
+		'jquery.json.min.js URL'  => 'https://example.com/wp-content/plugins/x/js/jquery.json.min.js?ver=2.6',
+		'jquery.jscrollpane.min.js URL' => 'https://example.com/wp-content/themes/x/js/jquery.jscrollpane.min.js?ver=2.2',
+		'jquery.jstree.js URL'    => 'https://example.com/wp-content/plugins/x/js/jquery.jstree.js',
+		'inline code naming /jquery.min.js' => 'var jqUrl = "https://example.com/wp-includes/js/jquery/jquery.min.js";',
 	);
 	foreach ( $raq_ls_should_not as $raq_label => $raq_needle ) {
 		$raq_h = $raq_ls_hit( $raq_needle );
