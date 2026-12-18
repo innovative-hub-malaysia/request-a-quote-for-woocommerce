@@ -29,6 +29,12 @@ is up, before any client deploy. Tick each item.
 - [ ] **Variable product**: attributes selectable, button appears after choosing,
       correct variation captured.
 - [ ] Drawer: change qty, remove line, count updates, persists on reload (guest).
+- [ ] **Delayed JavaScript** (WP Rocket "Delay JavaScript execution" or LiteSpeed "Load JS
+      Deferred: Delayed" ON), page cache rebuilt, a fresh private window, NO mouse move or tap
+      before each check: the Quote Page lists the items already in the quote, and the first
+      Add to Quote click adds exactly one (qty 1, not 2). In the page source, `raq-frontend-js`
+      and `jquery-core-js` are plain `<script>` tags, not `rocketlazyloadscript`.
+      (Regression guard for the 1.3.4 exclusions.)
 - [ ] **Drawer + Quote Page image size** with any "remove unused CSS" optimizer ON
       (e.g. WP Rocket Remove Unused CSS): the line image is a small square (66px in
       the drawer, 76px in the Quote Page summary) and a long product name wraps in

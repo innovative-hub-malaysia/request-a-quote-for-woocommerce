@@ -38,6 +38,14 @@ class RAQ_Frontend {
 		// boot() runs on plugins_loaded, so WP Rocket has defined this by now.
 		if ( defined( 'WP_ROCKET_VERSION' ) ) {
 			add_filter( 'rocket_rucss_safelist', array( __CLASS__, 'rucss_safelist' ) );
+			// And its Delay JavaScript execution: run our script at page load.
+			add_filter( 'rocket_delay_js_exclusions', array( __CLASS__, 'delay_js_exclusions' ) );
+		}
+
+		// LiteSpeed Cache's "Load JS Deferred: Delayed" (and its guest mode).
+		if ( defined( 'LSCWP_V' ) ) {
+			add_filter( 'litespeed_optm_js_defer_exc', array( __CLASS__, 'litespeed_js_exclusions' ) );
+			add_filter( 'litespeed_optm_gm_js_exc', array( __CLASS__, 'litespeed_guest_js_exclusions' ) );
 		}
 	}
 
@@ -66,6 +74,89 @@ class RAQ_Frontend {
 			'(.*).raq-quote-page(.*)',
 		);
 		return array_values( array_unique( array_merge( is_array( $safelist ) ? $safelist : array(), $ours ) ) );
+	}
+
+	/**
+	 * Patterns added to WP Rocket's "Delay JavaScript execution" exclusions.
+	 *
+	 * Delayed, raq-frontend.js waits for the visitor's first mouse move, tap
+	 * or key: until then the Quote Page shows an empty list and the drawer
+	 * count is stale. These keep it at page load, with no site setting:
+	 * - raq-frontend-js: the id WordPress gives the script tag (WP Rocket's
+	 *   minify keeps it); it also catches the -extra block holding raqData.
+	 * - the script's path, in case something else drops the id.
+	 * - jQuery core + migrate: the script runs on jQuery, so un-delaying it
+	 *   alone would throw. This is WP Rocket's own "safe mode" exclusion.
+	 *   The ids end at the quote, so another plugin's jquery-core-js-after
+	 *   block keeps its own timing.
+	 * reCAPTCHA and gtag.js stay delayed: they are used only on a click or a
+	 * submit, and WP Rocket attaches click listeners and replays an early
+	 * click only after its delayed scripts have run.
+	 *
+	 * WP Rocket (3.9+) matches each entry as a case-insensitive regex against
+	 * the whole <script> tag. It escapes "+" first, so none is used here.
+	 * Only pages that load the script get them: WP Rocket filters the page
+	 * at the end of the request, after the footer scripts were printed.
+	 *
+	 * @param mixed $excluded The exclusions so far (WP Rocket's and the site's).
+	 * @return array
+	 */
+	public static function delay_js_exclusions( $excluded ) {
+		$excluded = is_array( $excluded ) ? $excluded : array();
+		if ( ! wp_script_is( 'raq-frontend', 'enqueued' ) && ! wp_script_is( 'raq-frontend', 'done' ) ) {
+			return $excluded;
+		}
+		$ours = array(
+			'raq-frontend-js',
+			'/assets/js/raq-frontend(\.min)?\.js',
+			'jquery-core-js["\']',
+			'jquery-migrate-js["\']',
+			'/jquery(-migrate)?(-[0-9.]*)?(\.slim)?(\.min)?\.js',
+		);
+		return array_values( array_unique( array_merge( $excluded, $ours ) ) );
+	}
+
+	/**
+	 * Entries added to LiteSpeed Cache's JS defer exclusions, in Delayed mode.
+	 *
+	 * LiteSpeed applies this one list to both "Load JS Deferred" modes. Only
+	 * Delayed (optm-js_defer = 2) needs it: plain Deferred scripts still run in
+	 * order before DOMContentLoaded, so adding jQuery there would only make it
+	 * render-blocking. An unknown mode (no `litespeed_conf` API) adds nothing.
+	 *
+	 * @param mixed $excluded The exclusions so far (LiteSpeed's and the site's).
+	 * @return array
+	 */
+	public static function litespeed_js_exclusions( $excluded ) {
+		$excluded = is_array( $excluded ) ? $excluded : array();
+		if ( 2 !== (int) apply_filters( 'litespeed_conf', 'optm-js_defer' ) ) {
+			return $excluded;
+		}
+		return self::litespeed_guest_js_exclusions( $excluded );
+	}
+
+	/**
+	 * Entries added to LiteSpeed's JS exclusions: the guest-mode list (always
+	 * delayed) and, through litespeed_js_exclusions(), the Delayed-mode one.
+	 *
+	 * The same need as delay_js_exclusions(), in LiteSpeed's format: a plain
+	 * substring, matched against an external script's URL or an inline
+	 * script's code (never its id). LiteSpeed reads the list on `init`,
+	 * before scripts are enqueued, so it is not limited to RAQ's pages.
+	 *
+	 * @param mixed $excluded The exclusions so far (LiteSpeed's and the site's).
+	 * @return array
+	 */
+	public static function litespeed_guest_js_exclusions( $excluded ) {
+		$ours = array(
+			'/assets/js/raq-frontend',
+			'var raqData',
+			'/jquery.min.js',
+			'/jquery-migrate.min.js',
+			'/jquery.js',
+			'/jquery-migrate.js',
+		);
+		return array_values( array_unique( array_merge( is_array( $excluded ) ? $excluded : array(), $ours ) ) );
 	}
 
 	/**

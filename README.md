@@ -123,6 +123,27 @@ Uploads are stored in `wp-content/uploads/raq-quotes/` with a deny `.htaccess`
 
 ## Known issues
 
+- **FIXED in 1.3.4: on sites that delay JavaScript until the first interaction, the Quote Page showed
+  "Your quote list is empty" and the count was stale until the visitor moved the mouse, tapped or scrolled
+  (all earlier versions).** WP Rocket's "Delay JavaScript execution" held back `raq-frontend.js` and jQuery
+  (found 2026-12-18 while installing 1.3.3), so `hydrate()` never ran at load. 1.3.4 keeps them out of the
+  delay with no site setting: `RAQ_Frontend::delay_js_exclusions()` on `rocket_delay_js_exclusions` (WP Rocket
+  3.9+, registered only when `WP_ROCKET_VERSION` is defined, and only on pages where `raq-frontend` was enqueued)
+  adds `raq-frontend-js` (the tag id, which WP Rocket's minify keeps; it also covers the `-extra` raqData block),
+  the script path, `jquery-core-js`, `jquery-migrate-js` and a jQuery path regex. WP Rocket matches each entry as
+  a case-insensitive regex against the whole `<script>` tag and escapes `+` first, so the patterns use no `+`.
+  LiteSpeed Cache gets the same with plain substrings, its format, only when `LSCWP_V` is defined:
+  `RAQ_Frontend::litespeed_js_exclusions()` on `litespeed_optm_js_defer_exc` adds them only in "Load JS Deferred:
+  Delayed" mode (`apply_filters( 'litespeed_conf', 'optm-js_defer' )` is 2; plain Deferred needs nothing and would
+  only make jQuery render-blocking), and `litespeed_guest_js_exclusions()` on the guest-mode `litespeed_optm_gm_js_exc`
+  (always delayed). The jQuery id patterns end at the quote (`jquery-core-js["']`), so another plugin's
+  `jquery-core-js-after` block keeps its own timing.
+  reCAPTCHA and gtag.js stay delayed on purpose: WP Rocket's delay runtime attaches click listeners and replays an
+  early click only after its delayed scripts ran, so they are loaded before RAQ needs them, and a first click adds
+  one item, not two (checked in a local emulation of WP Rocket 3.24 with its runtime 2.0.5). Trade-off: jQuery
+  (about 37 KB compressed with Migrate) now loads at page load on RAQ pages, as in WP Rocket's own safe mode.
+  Not covered: other optimizers' delay features (Perfmatters, FlyingPress, SiteGround Optimizer and the like) still
+  need RAQ's script and jQuery excluded by hand.
 - **FIXED in 1.3.3: on sites running a "remove unused CSS" optimizer, the drawer image rendered at
   300px and crushed the product name (all earlier versions).** Since 1.0.3 the drawer lines and
   the Quote Page rows arrive only through `raq_refresh`, after load. An optimizer that builds a per-page

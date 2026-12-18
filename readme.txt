@@ -6,7 +6,7 @@ Tested up to: 6.6
 Requires PHP: 7.4
 WC requires at least: 6.0
 WC tested up to: 9.9
-Stable tag: 1.3.3
+Stable tag: 1.3.4
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -33,6 +33,24 @@ Ground rules:
 Built once, deployable to any no-price B2B store.
 
 == Changelog ==
+
+= 1.3.4 =
+* Fix: on sites that delay JavaScript until the visitor first moves the
+  mouse, taps or scrolls (WP Rocket's "Delay JavaScript execution"), the
+  Quote Page said "Your quote list is empty" even when it had items, and the
+  quote count was out of date, until that first move. The plugin now tells
+  WP Rocket to run its quote script and jQuery straight away, so there is
+  no exclusion to add by hand on any site. A first Add to Quote click still
+  adds exactly one item.
+* The same for LiteSpeed Cache's "Load JS Deferred: Delayed" setting.
+* PageSpeed: jQuery now loads at page load instead of waiting for the first
+  interaction. It is WordPress's own copy (about 37 KB compressed, with
+  jQuery Migrate), many themes and plugins need it early anyway, and WP
+  Rocket's "safe mode" for delayed JavaScript makes the same choice. Google
+  reCAPTCHA and gtag.js stay delayed: they are needed only when the visitor
+  clicks or submits.
+* Works once the page cache is rebuilt: the plugin purges it once after the
+  upgrade, so there is nothing to clear by hand.
 
 = 1.3.3 =
 * Fix: on sites that run a "remove unused CSS" optimizer (such as WP Rocket's
@@ -288,3 +306,8 @@ First stable release, after a full security + code-quality + functional QC
 * Stage 0 scaffold: plugin skeleton, WooCommerce dependency guard + HPOS
   compatibility, tabbed settings framework, `raq_quote` CPT + statuses,
   conditional converter load-spine.
+
+== Upgrade Notice ==
+
+= 1.3.4 =
+Sites that delay JavaScript (WP Rocket, LiteSpeed Cache) no longer show an empty Quote Page until the visitor's first interaction. No settings to change.
