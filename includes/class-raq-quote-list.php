@@ -158,9 +158,10 @@ class RAQ_Quote_List {
 
 	/**
 	 * Hydrated view of the list for rendering: each line with its resolved
-	 * product object, display name and permalink. Silently drops lines whose
-	 * product no longer exists. The image is rendered where it is shown, at
-	 * that place's size (RAQ_Frontend::thumb_html()).
+	 * product object, display name, thumbnail and permalink. Silently drops
+	 * lines whose product no longer exists. The plugin's own drawer and Quote
+	 * Page render the image with RAQ_Frontend::thumb_html() (fixed inline
+	 * size); 'thumb' stays for anything else that reads this array.
 	 *
 	 * @return array
 	 */
@@ -178,6 +179,7 @@ class RAQ_Quote_List {
 				'qty'       => absint( $item['qty'] ),
 				'name'      => $product->get_name(),
 				'permalink' => $product->is_visible() ? $product->get_permalink() : '',
+				'thumb'     => $product->get_image( 'woocommerce_thumbnail' ),
 				'variation' => isset( $item['variation'] ) ? (array) $item['variation'] : array(),
 			);
 		}

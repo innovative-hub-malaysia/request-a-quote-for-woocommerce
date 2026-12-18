@@ -131,8 +131,11 @@ Uploads are stored in `wp-content/uploads/raq-quotes/` with a deny `.htaccess`
   fell back to its `width="300"` attribute and the name column shrank to its longest word. It kept
   `.raq-line` itself (probably because the JS names that class), so the bug looked like a theme conflict. 1.3.3 writes the layout-critical
   declarations on the markup (`RAQ_Frontend::thumb_html()`, `drawer_body_html()`, `RAQ_Form::summary_items_html()`):
-  a fixed square image box, `flex: 1 1 0%; min-width: 0` on the name column, `overflow-wrap: anywhere` on the
-  name, and middle-aligned summary cells with the name's left padding. `raq-frontend.css` keeps only cosmetics for these classes. **Rule for new AJAX-rendered markup:**
+  the line's `display: flex; gap: 12px`, a fixed square image box, `flex: 1 1 0%; min-width: 0` on the name column,
+  `overflow-wrap: anywhere` on the name, the qty row's flex, and middle-aligned summary cells with the name's left
+  padding. Inline declarations beat ordinary theme rules, not a theme rule marked `!important`. `raq-frontend.css`
+  keeps only cosmetics for these classes. `get_display_items()` still returns `thumb` (unused by the plugin since
+  1.3.3, kept for back-compat). **Rule for new AJAX-rendered markup:**
   anything that breaks the layout when missing goes inline; a stylesheet rule for it may silently not exist.
   On WP Rocket sites (3.11+) `RAQ_Frontend::rucss_safelist()` also adds `(.*).raq-drawer(.*)`, `(.*).raq-line(.*)`,
   `(.*).raq-qty(.*)`, `(.*).raq-remove(.*)`, `(.*).raq-sum(.*)` and `(.*).raq-quote-page(.*)` through the

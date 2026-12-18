@@ -41,9 +41,10 @@ Built once, deployable to any no-price B2B store.
   cut-off column. The Quote Page summary had the same problem. Quote lines
   arrive after the page loads, so the optimizer never sees them and drops
   their CSS rules. The image box (66px in the drawer, 76px on the Quote Page)
-  and the name column are now set on the markup itself, which no optimizer
-  or theme rule can remove: the image stays small and the full product name
-  wraps beside it, on any theme.
+  and the line layout are now set on the markup itself, which page
+  optimizers do not strip and ordinary theme rules do not override (only a
+  theme rule marked !important could): the image stays small and the full
+  product name wraps beside it.
 * Works as soon as the update installs, with no cache or optimizer setting
   to change: quote lines come from an uncached request.
 * WP Rocket: the plugin now adds its quote-list selectors to the Remove

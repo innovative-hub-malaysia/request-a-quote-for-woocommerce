@@ -383,9 +383,10 @@ class RAQ_Frontend {
 	 * optimizers that "remove unused CSS" build their stylesheet from what the
 	 * page holds at load, never see these classes, and drop their rules - the
 	 * image then renders at its 300px attribute size and crushes the product
-	 * name into a sliver. A style attribute travels with the markup, so no
-	 * optimizer can strip it and no theme selector can out-rank it.
-	 * raq-frontend.css keeps only the cosmetics (border, radius, padding).
+	 * name into a sliver. A style attribute travels with the markup, so a
+	 * page optimizer does not strip it, and it out-ranks ordinary theme rules
+	 * (a theme rule marked !important still wins). raq-frontend.css keeps
+	 * only the cosmetics (border, radius, padding).
 	 *
 	 * @param WC_Product $product The line's product or variation.
 	 * @param int        $px      Edge of the square box.
@@ -407,8 +408,8 @@ class RAQ_Frontend {
 	 * The drawer body: the list of quote lines. Shared by the PHP render and
 	 * the AJAX refresh. Every dynamic value is escaped here.
 	 *
-	 * The layout-critical declarations (thumbnail box, name column) are inline
-	 * for the reason given on thumb_html().
+	 * The layout-critical declarations (the line's flex, thumbnail box, name
+	 * column, qty row) are inline for the reason given on thumb_html().
 	 *
 	 * @return string
 	 */
@@ -453,12 +454,12 @@ class RAQ_Frontend {
 			}
 
 			$rows .= sprintf(
-				'<div class="raq-line" data-key="%1$s">
+				'<div class="raq-line" data-key="%1$s" style="display:flex;gap:12px">
 					<div class="raq-line__thumb" style="%8$s">%2$s</div>
 					<div class="raq-line__info" style="flex:1 1 0%%;min-width:0">
 						<span class="raq-line__name" style="display:block;overflow-wrap:anywhere">%3$s</span>
 						%4$s
-						<div class="raq-line__qty">
+						<div class="raq-line__qty" style="display:flex;align-items:center;gap:10px">
 							%5$s
 							<button type="button" class="raq-remove" aria-label="%6$s">%7$s</button>
 						</div>

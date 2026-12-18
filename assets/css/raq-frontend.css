@@ -243,9 +243,8 @@
 }
 
 /* Drawer line items */
+/* Layout (display: flex, gap) is inline on the markup; see the note below. */
 .raq-line {
-	display: flex;
-	gap: 12px;
 	padding: 14px 0;
 	border-bottom: 1px solid var(--raq-line);
 }
@@ -254,11 +253,13 @@
 	padding-top: 0;
 }
 
-/* The thumbnail box (66px square, object-fit: contain, never shrinks) and the
- * name column (flex: 1, min-width: 0, wrapping) are set INLINE on the markup
- * by RAQ_Frontend::drawer_body_html() / thumb_html(). Lines arrive by AJAX, so
- * optimizers that remove unused CSS drop rules for these classes; the inline
- * declarations survive that and any theme. Only cosmetics live here. */
+/* The line's flex layout, the thumbnail box (66px square, object-fit:
+ * contain, never shrinks), the name column (flex: 1, min-width: 0, wrapping)
+ * and the qty row's flex are set INLINE on the markup by
+ * RAQ_Frontend::drawer_body_html() / thumb_html(). Lines arrive by AJAX, so
+ * optimizers that remove unused CSS drop rules for these classes; inline
+ * declarations survive that and out-rank ordinary theme rules (not a theme
+ * rule marked !important). Only cosmetics live here. */
 .raq-line__thumb img {
 	background: #fff;
 	border: 1px solid var(--raq-line);
@@ -283,10 +284,8 @@
 	margin-top: 2px;
 }
 
+/* display: flex, align-items and gap are inline on the markup. */
 .raq-line__qty {
-	display: flex;
-	align-items: center;
-	gap: 10px;
 	margin-top: 10px;
 }
 
